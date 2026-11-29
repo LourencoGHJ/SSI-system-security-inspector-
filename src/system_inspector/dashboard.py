@@ -351,13 +351,19 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
     def _valid_origin(self) -> bool:
         origin = self.headers.get("Origin")
         if not origin:
-            return True
+            return False
 
-        parsed = urlsplit(origin)
+        try:
+            parsed = urlsplit(origin)
+        except ValueError:
+            return False
+
         request_host = self.headers.get("Host", "").lower()
         origin_host = (parsed.netloc or "").lower()
         return (
             parsed.scheme == "http"
+            and parsed.username is None
+            and parsed.password is None
             and parsed.hostname in {"127.0.0.1", "localhost"}
             and origin_host == request_host
         )
