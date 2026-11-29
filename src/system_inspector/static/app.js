@@ -203,6 +203,52 @@ function renderServices(services) {
   }
 }
 
+function renderProcesses(processes) {
+  const body = document.getElementById("processesTable");
+  body.replaceChildren();
+  if (!Array.isArray(processes) || processes.length === 0) {
+    addEmptyRow(body, "Não foram recolhidos processos nesta inspeção.", 3);
+    return;
+  }
+  setText("processCount", processes.length);
+  for (const process of processes.slice(0, 100)) {
+    const row = document.createElement("tr");
+    addCell(row, process.pid);
+    addCell(row, process.name || "Unknown");
+    addCell(row, process.username || "Unknown");
+    body.appendChild(row);
+  }
+}
+
+function renderAclChecks(directories, files) {
+  const body = document.getElementById("aclTable");
+  body.replaceChildren();
+  const checks = [];
+  for (const item of Array.isArray(directories) ? directories : []) {
+    checks.push({ ...item, object_type: "Directory", object_path: item.directory });
+  }
+  for (const item of Array.isArray(files) ? files : []) {
+    checks.push({ ...item, object_type: "File", object_path: item.executable_path });
+  }
+  if (checks.length === 0) {
+    addEmptyRow(body, "Não existem resultados ACL nesta plataforma.", 7);
+    return;
+  }
+
+  for (const item of checks.slice(0, 100)) {
+    const analysis = item.analysis || {};
+    const row = document.createElement("tr");
+    addCell(row, item.object_path || item.object_type);
+    addCell(row, item.service_name || "Unknown");
+    addCell(row, item.status || "inconclusive");
+    addCell(row, analysis.assessment || analysis.reason || item.reason || "Not assessed");
+    addCell(row, Array.isArray(analysis.potential_write_aces) ? analysis.potential_write_aces.length : 0);
+    addCell(row, Array.isArray(analysis.privileged_write_aces) ? analysis.privileged_write_aces.length : 0);
+    addCell(row, Array.isArray(analysis.deny_write_aces) ? analysis.deny_write_aces.length : 0);
+    body.appendChild(row);
+  }
+}
+
 function renderSystem(system, generatedAt) {
   setText("systemHostname", system.hostname);
   setText("systemOS", system.operating_system);
@@ -217,6 +263,11 @@ function renderReport(report) {
   renderFindings(report.security_findings || []);
   renderListeners(report.listening_ports || []);
   renderServices(report.services || []);
+  renderProcesses(report.processes || []);
+  renderAclChecks(
+    report.service_directory_permissions || [],
+    report.service_file_permissions || [],
+  );
   renderSystem(report.system || {}, report.generated_at);
 }
 
