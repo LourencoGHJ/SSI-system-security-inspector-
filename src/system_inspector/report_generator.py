@@ -22,7 +22,7 @@ def _collect_component(
     name: str,
     collector: Callable[[], Any],
     fallback: Any,
-    status: dict[str, dict[str, str]],
+    status: dict[str, dict[str, Any]],
 ) -> Any:
     """Collect one source without aborting the rest of the inspection."""
     try:
@@ -44,10 +44,51 @@ def _collect_component(
     return result
 
 
+def _collect_inventory_component(
+    name: str,
+    collector: Callable[[], tuple[list[Any], int]],
+    status: dict[str, dict[str, Any]],
+) -> list[Any]:
+    """Collect an inventory while preserving per-item omissions explicitly."""
+    try:
+        result, skipped_items = collector()
+        if not isinstance(result, list):
+            raise TypeError(
+                f"{name} collector returned {type(result).__name__}; "
+                "expected list."
+            )
+        if (
+            isinstance(skipped_items, bool)
+            or not isinstance(skipped_items, int)
+            or skipped_items < 0
+        ):
+            raise TypeError(f"{name} collector returned an invalid skipped count.")
+    except Exception as error:
+        status[name] = {
+            "status": "error",
+            "error_type": type(error).__name__,
+            "message": str(error),
+        }
+        return []
+
+    component_status: dict[str, Any] = {"status": "success"}
+    if skipped_items:
+        component_status.update({
+            "partial": True,
+            "skipped_items": skipped_items,
+            "message": (
+                f"{skipped_items} item(s) were inaccessible or changed "
+                "during collection; this inventory is partial."
+            ),
+        })
+    status[name] = component_status
+    return result
+
+
 def _mark_unsupported(
     name: str,
     reason: str,
-    status: dict[str, dict[str, str]],
+    status: dict[str, dict[str, Any]],
 ) -> None:
     status[name] = {"status": "unsupported", "reason": reason}
 
@@ -55,7 +96,7 @@ def _mark_unsupported(
 def _mark_skipped(
     name: str,
     reason: str,
-    status: dict[str, dict[str, str]],
+    status: dict[str, dict[str, Any]],
 ) -> None:
     status[name] = {"status": "skipped", "reason": reason}
 
@@ -67,7 +108,7 @@ def collect_report() -> dict[str, Any]:
     does not silently turn the entire snapshot into an empty or failed report.
     """
     is_windows = platform.system() == "Windows"
-    collection_status: dict[str, dict[str, str]] = {}
+    collection_status: dict[str, dict[str, Any]] = {}
 
     system = _collect_component(
         "system",
@@ -81,10 +122,9 @@ def collect_report() -> dict[str, Any]:
         },
         collection_status,
     )
-    processes = _collect_component(
+    processes = _collect_inventory_component(
         "processes",
-        process_inspector.get_running_processes,
-        [],
+        process_inspector.collect_running_processes,
         collection_status,
     )
     listening_ports = _collect_component(
@@ -99,10 +139,9 @@ def collect_report() -> dict[str, Any]:
     file_permissions: list[dict[str, Any]] = []
 
     if is_windows:
-        services = _collect_component(
+        services = _collect_inventory_component(
             "services",
-            service_inspector.get_windows_services,
-            [],
+            service_inspector.collect_windows_services,
             collection_status,
         )
 
