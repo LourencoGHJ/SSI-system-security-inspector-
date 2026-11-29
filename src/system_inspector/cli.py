@@ -1,3 +1,5 @@
+"""Command-line interface for System Security Inspector."""
+
 import argparse
 from pathlib import Path
 
@@ -6,21 +8,37 @@ from system_inspector.report_generator import generate_report
 
 def create_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="system-inspector",
-        description="Windows system security inspection tool.",
+        prog="ssi",
+        description="Read-only system security inspection tool.",
     )
-
     commands = parser.add_subparsers(dest="command", required=True)
 
     scan_command = commands.add_parser(
         "scan",
-        help="Inspect the local system and generate a JSON report.",
+        help="Inspect the local system and save a JSON report.",
     )
     scan_command.add_argument(
         "--output",
         type=Path,
         default=Path("reports/security-report.json"),
         help="Path where the JSON report will be saved.",
+    )
+
+    dashboard_command = commands.add_parser(
+        "dashboard",
+        help="Start the local web dashboard.",
+    )
+    dashboard_command.add_argument(
+        "--port",
+        type=int,
+        default=8765,
+        help="Local HTTP port (default: 8765).",
+    )
+    dashboard_command.add_argument(
+        "--interval",
+        type=int,
+        default=60,
+        help="Automatic full scan interval in seconds (minimum: 15).",
     )
 
     return parser
@@ -33,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "scan":
         try:
             report = generate_report(args.output)
-        except (OSError, PermissionError) as error:
+        except OSError as error:
             print(f"Scan failed: {error}")
             return 1
 
@@ -41,8 +59,26 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Hostname: {report['system']['hostname']}")
         print(f"Processes: {len(report['processes'])}")
         print(f"Listening ports: {len(report['listening_ports'])}")
+        print(f"Security findings: {len(report['security_findings'])}")
         print(f"Report: {args.output.resolve()}")
-
         return 0
 
-    return 1
+    if args.command == "dashboard":
+        if not 1 <= args.port <= 65535:
+            parser.error("--port must be between 1 and 65535.")
+        if args.interval < 15:
+            parser.error("--interval must be at least 15 seconds.")
+
+        from system_inspector.dashboard import run_dashboard
+
+        try:
+            run_dashboard(
+                port=args.port,
+                interval_seconds=args.interval,
+            )
+        except OSError as error:
+            print(f"Dashboard failed: {error}")
+            return 1
+        return 0
+
+    return 2
