@@ -1,6 +1,7 @@
-"""Coordinate service directory permission inspection."""
+"""Inspect permissions on directories used by Windows services."""
 
 import ntpath
+from typing import Any
 
 from system_inspector.permission_analyzer import analyze_directory_acl
 from system_inspector.permissions_inspector import get_directory_permissions
@@ -9,16 +10,14 @@ from system_inspector.service_path_parser import (
 )
 
 
-def inspect_service_permissions(services: list[dict]) -> list[dict]:
+def inspect_service_permissions(services: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Inspect service executable directories and reuse collected ACL data."""
-
     results = []
-    acl_cache = {}
+    acl_cache: dict[str, dict[str, Any]] = {}
 
     for service in services:
         binary_path = service.get("binary_path")
         directory = get_service_executable_directory(binary_path)
-
         result = {
             "service_name": service.get("name"),
             "display_name": service.get("display_name"),
@@ -28,31 +27,39 @@ def inspect_service_permissions(services: list[dict]) -> list[dict]:
         }
 
         if directory is None:
-            result.update({
-                "status": "inconclusive",
-                "reason": "Service executable path is ambiguous or unsupported.",
-                "analysis": None,
-            })
+            result.update(
+                {
+                    "status": "inconclusive",
+                    "reason": "Service executable path is ambiguous or unsupported.",
+                    "analysis": None,
+                }
+            )
             results.append(result)
             continue
 
         cache_key = ntpath.normcase(ntpath.normpath(directory))
-
         if cache_key not in acl_cache:
-            acl_cache[cache_key] = get_directory_permissions(directory)
+            try:
+                acl_cache[cache_key] = get_directory_permissions(directory)
+            except Exception as error:
+                acl_cache[cache_key] = {
+                    "status": "error",
+                    "error": f"Unexpected ACL collection failure: {error}",
+                }
 
         acl_data = acl_cache[cache_key]
         analysis = analyze_directory_acl(acl_data)
-
-        result.update({
-            "status": analysis["status"],
-            "acl_owner": (
-                acl_data.get("owner")
-                if isinstance(acl_data, dict)
-                else None
-            ),
-            "analysis": analysis,
-        })
+        result.update(
+            {
+                "status": analysis["status"],
+                "acl_owner": (
+                    acl_data.get("owner")
+                    if isinstance(acl_data, dict)
+                    else None
+                ),
+                "analysis": analysis,
+            }
+        )
 
         if not isinstance(acl_data, dict):
             result["reason"] = "Directory ACL data is invalid."
