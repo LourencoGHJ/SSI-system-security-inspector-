@@ -146,6 +146,19 @@
         </article>
       </section>
 
+      <section class="section-block panel">
+        <div class="panel-heading">
+          <div><p class="eyebrow">PROCESSES</p><h2>Running processes</h2></div>
+          <span id="processCount" class="count-tag">—</span>
+        </div>
+        <div class="table-wrap compact-table">
+          <table>
+            <thead><tr><th>PID</th><th>Process</th><th>Username</th></tr></thead>
+            <tbody id="processesTable"><tr><td colspan="3" class="empty-cell">No report available.</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
       <section class="section-block">
         <div class="section-heading">
           <div>
@@ -171,6 +184,12 @@
               <div><strong id="fileUnresolved">—</strong><span>Inconclusive</span></div>
             </div>
           </article>
+        </div>
+        <div class="table-wrap acl-table">
+          <table>
+            <thead><tr><th>Object</th><th>Service</th><th>Status</th><th>Assessment</th><th>Potential ACEs</th><th>Privileged ACEs</th><th>Deny ACEs</th></tr></thead>
+            <tbody id="aclTable"><tr><td colspan="7" class="empty-cell">No ACL results available.</td></tr></tbody>
+          </table>
         </div>
         <p class="footnote">“Potential write ACE” does not establish that a non-privileged user can effectively modify the object. Group membership, token privileges and Windows access evaluation are outside the current analysis.</p>
       </section>
