@@ -480,7 +480,7 @@ function pathAssessmentLabel(status) {
 function pathAssessmentClass(status) {
   if (status === "exploitability_potential") return "status-pending";
   if (status === "exploitability_not_observed") return "status-ready";
-  if (status === "inconclusive") return "status-error";
+  if (status === "inconclusive") return "status-pending";
   return "status-pending";
 }
 
@@ -604,17 +604,17 @@ function renderServicePathAssessments(assessments) {
   const candidates = items.flatMap(
     (item) => Array.isArray(item.candidates) ? item.candidates : [],
   );
-  const potentialCount = candidates.filter(
+  const potentialCount = items.filter(
     (item) => item.status === "exploitability_potential",
   ).length;
-  const inconclusiveCount = candidates.filter(
+  const inconclusiveCount = items.filter(
     (item) => item.status === "inconclusive",
   ).length;
   setText(
     "servicePathAssessmentCount",
     items.length + " serviço(s) · " + candidates.length + " candidato(s) · "
       + potentialCount + " com direitos relevantes · "
-      + inconclusiveCount + " inconclusivo(s)",
+      + inconclusiveCount + " serviço(s) inconclusivo(s)",
   );
 
   if (!items.length) {
