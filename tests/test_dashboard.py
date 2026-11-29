@@ -157,7 +157,7 @@ def test_dashboard_starts_empty_and_collects_a_new_snapshot_each_time(monkeypatc
 
         state.start()
         try:
-            assert wait_until(lambda: state.public_state()["scan_version"] == 1)
+            assert wait_until(lambda current_state=state: current_state.public_state()["scan_version"] == 1)
             assert state.report()["system"]["hostname"] == expected_hostname
         finally:
             state.stop()
