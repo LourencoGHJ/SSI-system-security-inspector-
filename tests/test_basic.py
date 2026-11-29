@@ -3,6 +3,7 @@ import psutil
 from system_inspector.network_inspector import (
     _get_process_name,
     get_listening_ports,
+    get_udp_endpoints,
 )
 from system_inspector.process_inspector import (
     collect_running_processes,
@@ -121,6 +122,82 @@ def test_network_inspector_sorts_ports(monkeypatch):
     assert [item["port"] for item in ports] == [443, 9000]
 
 
+def test_udp_inspector_returns_bound_endpoints(monkeypatch):
+    class FakeAddress:
+        ip = "0.0.0.0"
+        port = 5353
+
+    class FakeConnection:
+        laddr = FakeAddress()
+        pid = 123
+
+    class FakeProcess:
+        def name(self):
+            return "mdns.exe"
+
+    monkeypatch.setattr(
+        psutil,
+        "net_connections",
+        lambda kind: [FakeConnection()] if kind == "udp" else [],
+    )
+    monkeypatch.setattr(psutil, "Process", lambda pid: FakeProcess())
+
+    assert get_udp_endpoints() == [{
+        "address": "0.0.0.0",
+        "port": 5353,
+        "pid": 123,
+        "process_name": "mdns.exe",
+        "endpoint_type": "udp_bound_socket",
+    }]
+
+
+def test_udp_inspector_deduplicates_and_sorts_endpoints(monkeypatch):
+    class FakeAddress:
+        def __init__(self, address, port):
+            self.ip = address
+            self.port = port
+
+    class FakeConnection:
+        pid = 321
+
+        def __init__(self, address, port):
+            self.laddr = FakeAddress(address, port)
+
+    monkeypatch.setattr(
+        psutil,
+        "net_connections",
+        lambda kind: [
+            FakeConnection("0.0.0.0", 5355),
+            FakeConnection("127.0.0.1", 1900),
+            FakeConnection("0.0.0.0", 5355),
+        ] if kind == "udp" else [],
+    )
+    monkeypatch.setattr(psutil, "Process", lambda pid: type(
+        "FakeProcess", (), {"name": lambda self: "example.exe"}
+    )())
+
+    endpoints = get_udp_endpoints()
+
+    assert [(item["port"], item["address"]) for item in endpoints] == [
+        (1900, "127.0.0.1"),
+        (5355, "0.0.0.0"),
+    ]
+
+
+def test_udp_inspector_ignores_connections_without_local_address(monkeypatch):
+    class FakeConnection:
+        laddr = None
+        pid = 123
+
+    monkeypatch.setattr(
+        psutil,
+        "net_connections",
+        lambda kind: [FakeConnection()] if kind == "udp" else [],
+    )
+
+    assert get_udp_endpoints() == []
+
+
 def test_process_name_returns_unknown_without_pid():
     assert _get_process_name(None) == "Unknown"
 
@@ -132,7 +209,6 @@ def test_process_name_handles_inaccessible_process(monkeypatch):
     monkeypatch.setattr(psutil, "Process", inaccessible_process)
 
     assert _get_process_name(123) == "Unknown"
-
 
 
 def test_process_inspector_skips_zombie_processes(monkeypatch):
@@ -148,6 +224,7 @@ def test_process_inspector_skips_zombie_processes(monkeypatch):
     )
 
     assert get_running_processes() == []
+
 
 def test_process_inspector_reports_skipped_inventory_items(monkeypatch):
     class VisibleProcess:
