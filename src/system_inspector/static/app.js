@@ -106,6 +106,7 @@ function renderSummary(summary) {
   setText("metricWildcardNote", `${summary.wildcard_listeners || 0} endereços wildcard`);
   setText("metricUdp", summary.udp_endpoints_total || 0);
   setText("metricUdpNote", `${summary.wildcard_udp_endpoints || 0} associados a wildcard`);
+  setText("metricUdpWildcard", summary.wildcard_udp_endpoints || 0);
   setText("metricFirewallProfiles", `${summary.firewall_profiles_enabled || 0}/${summary.firewall_profiles_total || 0}`);
   setText("metricFirewallNote", (summary.active_network_categories || []).join(", ") || "Perfil de rede não identificado");
   setText("metricFirewallRules", summary.inbound_allow_rules_total || 0);
