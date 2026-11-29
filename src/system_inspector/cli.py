@@ -60,6 +60,16 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Processes: {len(report['processes'])}")
         print(f"Listening ports: {len(report['listening_ports'])}")
         print(f"Security findings: {len(report.get('security_findings', []))}")
+        statuses = report.get("collection_status", {})
+        errors = sum(
+            1 for value in statuses.values()
+            if isinstance(value, dict) and value.get("status") == "error"
+        )
+        skipped = sum(
+            1 for value in statuses.values()
+            if isinstance(value, dict) and value.get("status") == "skipped"
+        )
+        print(f"Collection status: {errors} errors, {skipped} skipped")
         print(f"Report: {args.output.resolve()}")
         return 0
 
