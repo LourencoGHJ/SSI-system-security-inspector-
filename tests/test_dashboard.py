@@ -25,6 +25,8 @@ def sample_report():
             },
             "services": {"status": "error", "message": "Access denied."},
             "service_acl": {"status": "skipped", "reason": "Services unavailable."},
+            "udp_endpoints": {"status": "success"},
+            "firewall": {"status": "success"},
         },
         "system": {
             "hostname": "test-host",
@@ -48,6 +50,36 @@ def sample_report():
                 "process_name": "local.exe",
             },
         ],
+        "udp_endpoints": [
+            {
+                "address": "0.0.0.0",
+                "port": 5355,
+                "pid": 10,
+                "process_name": "example.exe",
+                "endpoint_type": "udp_bound_socket",
+            },
+            {
+                "address": "127.0.0.1",
+                "port": 1900,
+                "pid": 11,
+                "process_name": "local.exe",
+                "endpoint_type": "udp_bound_socket",
+            },
+        ],
+        "firewall": {
+            "profiles": [
+                {"name": "Domain", "enabled": True, "default_inbound_action": "Block"},
+                {"name": "Private", "enabled": False, "default_inbound_action": "Block"},
+                {"name": "Public", "enabled": True, "default_inbound_action": "Block"},
+            ],
+            "network_profiles": [
+                {"interface_alias": "Ethernet", "network_category": "Public"},
+            ],
+            "inbound_allow_rules": [
+                {"name": "ExampleInbound", "display_name": "Example inbound rule"},
+            ],
+            "rule_correlation": {"status": "not_performed"},
+        },
         "services": [
             {"name": "RunningService", "status": "running"},
             {"name": "StoppedService", "status": "stopped"},
@@ -101,8 +133,8 @@ def test_build_dashboard_summary_counts_system_evidence():
     assert summary["hostname"] == "test-host"
     assert summary["platform"] == "Windows"
     assert summary["collection"] == {
-        "total": 3,
-        "successful": 0,
+        "total": 5,
+        "successful": 2,
         "partial": 1,
         "errors": 1,
         "skipped": 1,
@@ -111,6 +143,14 @@ def test_build_dashboard_summary_counts_system_evidence():
     assert summary["processes_total"] == 2
     assert summary["listening_ports_total"] == 2
     assert summary["wildcard_listeners"] == 1
+    assert summary["udp_endpoints_total"] == 2
+    assert summary["wildcard_udp_endpoints"] == 1
+    assert summary["firewall_profiles_total"] == 3
+    assert summary["firewall_profiles_enabled"] == 2
+    assert summary["active_network_profiles"] == 1
+    assert summary["active_network_categories"] == ["Public"]
+    assert summary["inbound_allow_rules_total"] == 1
+    assert summary["firewall_rule_correlation"] == "not_performed"
     assert summary["services_total"] == 2
     assert summary["services_running"] == 1
     assert summary["findings_total"] == 2
@@ -256,6 +296,9 @@ def test_dashboard_server_exposes_local_health_state_report_and_assets():
         assert 'id="aclTable"' in page
         assert "POLL_INTERVAL_MS = 3000" in app
         assert "function renderAclChecks" in app
+        assert "function renderFirewallSnapshot" in app
+        assert 'id="udpEndpointsTable"' in page
+        assert 'id="firewallRulesTable"' in page
         assert '"Parcial"' in app
         assert "Recolha incompleta" in app
     finally:
