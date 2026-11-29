@@ -4,7 +4,7 @@ import json
 import os
 import shutil
 import subprocess
-import typing
+from typing import Any
 
 
 _MAX_PATHS_PER_BATCH = 64
@@ -66,14 +66,14 @@ ConvertTo-Json -InputObject $results -Depth 6 -Compress
 """
 
 
-def _error_result(path: str, message: str) -> dict[str, typing.typing.Any]:
+def _error_result(path: str, message: str) -> dict[str, typing.Any]:
     return {"path": path, "status": "error", "error": message}
 
 
 def _validate_acl_result(
     path: str,
-    result: typing.Any,
-) -> dict[str, typing.Any]:
+    result: Any,
+) -> dict[str, Any]:
     """Validate and normalize one PowerShell ACL result."""
     if not isinstance(result, dict):
         return _error_result(path, "Invalid ACL response structure.")
@@ -93,7 +93,7 @@ def _validate_acl_result(
     if not isinstance(access_rules, list):
         return _error_result(path, "Invalid ACL access rules structure.")
 
-    normalized_rules: list[dict[str, typing.Any]] = []
+    normalized_rules: list[dict[str, Any]] = []
     for rule in access_rules:
         if not isinstance(rule, dict):
             return _error_result(path, "Invalid ACL access rule.")
@@ -142,7 +142,7 @@ def _path_batches(paths: list[str]) -> list[list[str]]:
     return batches
 
 
-def _collect_acl_batch(paths: list[str]) -> dict[str, dict[str, typing.Any]]:
+def _collect_acl_batch(paths: list[str]) -> dict[str, dict[str, Any]]:
     environment = os.environ.copy()
     environment["SSI_TARGET_PATHS_JSON"] = json.dumps(
         paths,
@@ -195,7 +195,7 @@ def _collect_acl_batch(paths: list[str]) -> dict[str, dict[str, typing.Any]]:
 
     raw_results = payload if isinstance(payload, list) else [payload]
     requested = set(paths)
-    results: dict[str, dict[str, typing.Any]] = {}
+    results: dict[str, dict[str, Any]] = {}
 
     for raw_result in raw_results:
         if not isinstance(raw_result, dict):
@@ -217,7 +217,7 @@ def _collect_acl_batch(paths: list[str]) -> dict[str, dict[str, typing.Any]]:
     return results
 
 
-def get_paths_permissions(paths: list[str]) -> dict[str, dict[str, typing.Any]]:
+def get_paths_permissions(paths: list[str]) -> dict[str, dict[str, Any]]:
     """Collect ACLs in bounded batches while preserving one result per path.
 
     Each path receives an independent result. A failure on one object does not
@@ -226,7 +226,7 @@ def get_paths_permissions(paths: list[str]) -> dict[str, dict[str, typing.Any]]:
     unique_paths = list(
         dict.fromkeys(path for path in paths if isinstance(path, str) and path)
     )
-    results: dict[str, dict[str, typing.Any]] = {}
+    results: dict[str, dict[str, Any]] = {}
     valid_paths: list[str] = []
 
     for path in unique_paths:
@@ -247,7 +247,7 @@ def get_paths_permissions(paths: list[str]) -> dict[str, dict[str, typing.Any]]:
     return results
 
 
-def _get_path_permissions(path: str) -> dict[str, typing.Any]:
+def _get_path_permissions(path: str) -> dict[str, Any]:
     """Backward-compatible single-path ACL collection API."""
     return get_paths_permissions([path]).get(
         path,
@@ -255,11 +255,11 @@ def _get_path_permissions(path: str) -> dict[str, typing.Any]:
     )
 
 
-def get_directory_permissions(directory_path: str) -> dict[str, typing.Any]:
+def get_directory_permissions(directory_path: str) -> dict[str, Any]:
     """Collect ACL information for a directory."""
     return _get_path_permissions(directory_path)
 
 
-def get_file_permissions(file_path: str) -> dict[str, typing.Any]:
+def get_file_permissions(file_path: str) -> dict[str, Any]:
     """Collect ACL information for a file."""
     return _get_path_permissions(file_path)
