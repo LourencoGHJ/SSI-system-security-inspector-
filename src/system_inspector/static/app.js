@@ -211,7 +211,6 @@ function renderCollectionStatus(statuses, summary) {
     error: "Erro",
     skipped: "Ignorado",
     unsupported: "Não suportado",
-    unsupported: "Não suportado",
   };
   const errorStates = new Set(["error", "skipped"]);
   for (const [name, result] of entries) {
