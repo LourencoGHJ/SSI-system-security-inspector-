@@ -58,6 +58,7 @@ function renderScanState(state) {
   const status = state.scan_status || "starting";
   const labels = {
     ready: ["Concluída", "Inspeção concluída", "O último relatório foi recolhido com sucesso.", "status-ready"],
+    queued: ["Na fila", "Inspeção solicitada", "A inspeção começa assim que o worker estiver disponível.", "status-pending"],
     running: ["Em curso", "Inspeção em execução", "A recolher dados. O último relatório válido continua disponível.", "status-running"],
     error: ["Erro", "Falha na inspeção", "O último relatório válido foi preservado.", "status-error"],
     starting: ["Inicialização", "A aguardar a primeira inspeção", "A recolha será iniciada automaticamente.", "status-pending"],
@@ -79,8 +80,11 @@ function renderScanState(state) {
   elements.lastScan.textContent = formatDate(state.last_success_at);
   elements.scanDuration.textContent = formatDuration(state.scan_duration_ms);
   elements.nextScan.textContent = formatDate(state.next_scan_at);
-  elements.scanButton.disabled = status === "running";
-  elements.scanButtonText.textContent = status === "running" ? "A analisar…" : "Nova inspeção";
+  const scanBusy = status === "queued" || status === "running";
+  elements.scanButton.disabled = scanBusy;
+  elements.scanButtonText.textContent = scanBusy
+    ? (status === "queued" ? "Na fila…" : "A analisar…")
+    : "Nova inspeção";
 
   if (status === "error" && state.last_error) {
     elements.errorBanner.textContent = `A última recolha falhou: ${state.last_error}`;
