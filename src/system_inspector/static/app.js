@@ -104,6 +104,12 @@ function renderSummary(summary) {
   setText("metricFindingsNote", "Deteções pelas regras SSI");
   setText("metricPorts", summary.listening_ports_total);
   setText("metricWildcardNote", `${summary.wildcard_listeners || 0} endereços wildcard`);
+  setText("metricUdp", summary.udp_endpoints_total || 0);
+  setText("metricUdpNote", `${summary.wildcard_udp_endpoints || 0} associados a wildcard`);
+  setText("metricFirewallProfiles", `${summary.firewall_profiles_enabled || 0}/${summary.firewall_profiles_total || 0}`);
+  setText("metricFirewallNote", (summary.active_network_categories || []).join(", ") || "Perfil de rede não identificado");
+  setText("metricFirewallRules", summary.inbound_allow_rules_total || 0);
+  setText("metricFirewallRulesNote", "Regras Allow de entrada ativas");
   setText("metricProcesses", summary.processes_total);
   setText("metricServices", summary.services_total);
   setText("metricServicesNote", `${summary.services_running || 0} em execução`);
@@ -261,6 +267,104 @@ function renderListeners(listeners) {
   }
 }
 
+
+function renderUdpEndpoints(endpoints) {
+  const body = document.getElementById("udpEndpointsTable");
+  body.replaceChildren();
+  if (!Array.isArray(endpoints) || endpoints.length === 0) {
+    addEmptyRow(body, "Não foram recolhidos endpoints UDP.", 4);
+    return;
+  }
+
+  for (const endpoint of endpoints.slice(0, 100)) {
+    const row = document.createElement("tr");
+    addCell(row, endpoint.address);
+    addCell(row, endpoint.port);
+    addCell(row, endpoint.process_name || "Desconhecido");
+    addCell(row, endpoint.pid);
+    body.appendChild(row);
+  }
+}
+
+function displayList(value) {
+  if (Array.isArray(value)) return value.join(", ") || "—";
+  return value === null || value === undefined || value === "" ? "—" : String(value);
+}
+
+function renderFirewallSnapshot(firewall, collectionStatus) {
+  const snapshot = firewall && typeof firewall === "object" ? firewall : {};
+  const status = collectionStatus && collectionStatus.firewall
+    ? collectionStatus.firewall
+    : {};
+  const profiles = Array.isArray(snapshot.profiles) ? snapshot.profiles : [];
+  const networkProfiles = Array.isArray(snapshot.network_profiles)
+    ? snapshot.network_profiles
+    : [];
+  const rules = Array.isArray(snapshot.inbound_allow_rules)
+    ? snapshot.inbound_allow_rules
+    : [];
+
+  setText(
+    "firewallEvidenceStatus",
+    status.status === "success"
+      ? `${profiles.length} perfis; ${rules.length} regras Allow de entrada`
+      : displayStatus(status.status || "unavailable"),
+  );
+
+  const profileBody = document.getElementById("firewallProfilesTable");
+  profileBody.replaceChildren();
+  if (!profiles.length) {
+    addEmptyRow(profileBody, "Perfis da Firewall não disponíveis.", 4);
+  } else {
+    for (const profile of profiles) {
+      const row = document.createElement("tr");
+      addCell(row, profile.name);
+      addCell(row, displayStatus(profile.enabled === true ? "enabled" : "disabled"));
+      addCell(row, displayStatus(profile.default_inbound_action));
+      addCell(row, displayStatus(profile.default_outbound_action));
+      profileBody.appendChild(row);
+    }
+  }
+
+  const networkBody = document.getElementById("networkProfilesTable");
+  networkBody.replaceChildren();
+  if (!networkProfiles.length) {
+    addEmptyRow(networkBody, "Não foram identificados perfis de rede ativos.", 4);
+  } else {
+    for (const profile of networkProfiles) {
+      const row = document.createElement("tr");
+      addCell(row, profile.interface_alias);
+      addCell(row, profile.network_category);
+      addCell(row, profile.ipv4_connectivity);
+      addCell(row, profile.ipv6_connectivity);
+      networkBody.appendChild(row);
+    }
+  }
+
+  const ruleBody = document.getElementById("firewallRulesTable");
+  ruleBody.replaceChildren();
+  if (!rules.length) {
+    addEmptyRow(
+      ruleBody,
+      status.status === "success"
+        ? "A recolha não devolveu regras Allow de entrada ativas."
+        : "As regras de entrada não foram recolhidas.",
+      6,
+    );
+  } else {
+    for (const rule of rules.slice(0, 150)) {
+      const row = document.createElement("tr");
+      addCell(row, rule.display_name || rule.name);
+      addCell(row, rule.profile);
+      addCell(row, rule.protocol);
+      addCell(row, displayList(rule.local_ports));
+      addCell(row, displayList(rule.remote_addresses));
+      addCell(row, [rule.program, rule.service].filter(Boolean).join(" / "));
+      ruleBody.appendChild(row);
+    }
+  }
+}
+
 function displayStatus(value) {
   const labels = {
     running: "Em execução",
@@ -276,6 +380,13 @@ function displayStatus(value) {
     disabled: "Desativado",
     boot: "Arranque",
     system: "Sistema",
+    block: "Bloquear",
+    allow: "Permitir",
+    public: "Pública",
+    private: "Privada",
+    domain: "Domínio",
+    enabled: "Ativa",
+    disabled: "Desativada",
   };
   return labels[String(value || "").toLowerCase()] || value || "—";
 }
@@ -369,6 +480,8 @@ function renderReport(report) {
   );
   renderFindings(report.security_findings || []);
   renderListeners(report.listening_ports || []);
+  renderUdpEndpoints(report.udp_endpoints || []);
+  renderFirewallSnapshot(report.firewall || {}, report.collection_status || {});
   renderServices(report.services || []);
   renderProcesses(report.processes || []);
   renderAclChecks(
