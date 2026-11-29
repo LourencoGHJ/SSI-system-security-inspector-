@@ -1,3 +1,4 @@
+"""Collect basic operating-system information."""
 
 import platform
 import socket

@@ -1,4 +1,8 @@
-from system_inspector.permission_analyzer import analyze_directory_acl
+from system_inspector.permission_analyzer import (
+    analyze_directory_acl,
+    analyze_directory_acl_for_file_creation,
+    analyze_filesystem_acl,
+)
 
 
 def make_rule(
@@ -88,9 +92,11 @@ def test_detects_generic_all_permission():
 
 def test_preserves_unknown_sid_as_unresolved_evidence():
     result = analyze_directory_acl(make_acl([make_rule(0x00000002, sid=None)]))
-    assert len(result["potential_write_aces"]) == 1
-    assert result["potential_write_aces"][0]["identity_sid"] is None
+    assert result["potential_write_aces"] == []
+    assert len(result["unresolved_write_aces"]) == 1
+    assert result["unresolved_write_aces"][0]["identity_sid"] is None
     assert result["unresolved_aces"] == 1
+    assert result["assessment"] == "inconclusive"
 
 
 def test_handles_failed_acl_collection():
@@ -144,9 +150,11 @@ def test_assesses_deny_only_permissions_without_allow():
     assert result["unresolved_aces"] == 0
 
 
-def test_preserves_potential_assessment_with_unresolved_sid():
+def test_unresolved_sid_is_not_classified_as_potential_permission():
     result = analyze_directory_acl(make_acl([make_rule(0x00000002, sid=None)]))
-    assert result["assessment"] == "potential_write_permissions_detected"
+    assert result["assessment"] == "inconclusive"
+    assert result["potential_write_aces"] == []
+    assert len(result["unresolved_write_aces"]) == 1
     assert result["unresolved_aces"] == 1
 
 
@@ -215,20 +223,132 @@ def test_preserves_privileged_and_potential_write_permissions_separately():
     assert result["assessment"] == "potential_write_permissions_detected"
 
 
-def test_preserves_unknown_sid_as_potential_and_unresolved():
-    result = analyze_directory_acl(make_acl([
-        make_rule(0x00000002, sid=None)
-    ]))
-
-    assert len(result["potential_write_aces"]) == 1
-    assert result["privileged_write_aces"] == []
-    assert result["unresolved_aces"] == 1
-    assert result["assessment"] == "potential_write_permissions_detected"
-
-
 def test_never_confirms_effective_access():
     result = analyze_directory_acl(make_acl([
         make_rule(0x00000002, sid="S-1-5-32-545")
     ]))
 
     assert result["effective_access_confirmed"] is False
+
+
+
+def test_filesystem_analyzer_detects_file_write_permissions():
+    acl = make_acl([
+        make_rule(0x00000002, sid="S-1-5-32-545")
+    ])
+    acl["path"] = "C:\\Program Files\\Example\\service.exe"
+
+    result = analyze_filesystem_acl(acl)
+
+    assert result["assessment"] == "potential_write_permissions_detected"
+    assert len(result["potential_write_aces"]) == 1
+    assert result["effective_access_confirmed"] is False
+
+
+def test_directory_analyzer_remains_backward_compatible():
+    acl = make_acl([
+        make_rule(0x00000002, sid="S-1-5-32-545")
+    ])
+
+    directory_result = analyze_directory_acl(acl)
+    filesystem_result = analyze_filesystem_acl(acl)
+
+    assert directory_result == filesystem_result
+
+
+
+def test_file_analyzer_ignores_directory_only_delete_child_right():
+    acl = make_acl([
+        make_rule(0x00000040, sid="S-1-5-32-545")
+    ])
+
+    result = analyze_filesystem_acl(acl, object_type="file")
+
+    assert result["assessment"] == "no_allow_write_permissions_detected"
+    assert result["potential_write_aces"] == []
+
+
+def test_directory_analyzer_keeps_delete_child_write_right():
+    acl = make_acl([
+        make_rule(0x00000040, sid="S-1-5-32-545")
+    ])
+
+    result = analyze_filesystem_acl(acl, object_type="directory")
+
+    assert result["assessment"] == "potential_write_permissions_detected"
+
+
+def test_file_analyzer_detects_file_write_data_right():
+    acl = make_acl([
+        make_rule(0x00000002, sid="S-1-5-32-545")
+    ])
+
+    result = analyze_filesystem_acl(acl, object_type="file")
+
+    assert result["assessment"] == "potential_write_permissions_detected"
+
+
+def test_filesystem_analyzer_rejects_unknown_object_type():
+    result = analyze_filesystem_acl(
+        make_acl([]),
+        object_type="volume",
+    )
+
+    assert result["status"] == "inconclusive"
+
+
+
+def test_candidate_directory_analysis_ignores_create_subdirectory_only_ace():
+    acl = make_acl([
+        make_rule(
+            0x00000004,
+            sid="S-1-5-11",
+            identity="NT AUTHORITY\\Authenticated Users",
+        )
+    ])
+
+    result = analyze_directory_acl_for_file_creation(acl)
+
+    assert result["status"] == "success"
+    assert result["scope"] == "candidate_file_creation"
+    assert result["assessment"] == "no_allow_write_permissions_detected"
+    assert result["potential_write_aces"] == []
+    assert result["ignored_non_file_creation_aces"][0]["rights_labels"] == [
+        "FILE_ADD_SUBDIRECTORY (criar subdiretórios)"
+    ]
+    assert result["effective_access_confirmed"] is False
+
+
+def test_candidate_directory_analysis_detects_file_creation_permission():
+    acl = make_acl([
+        make_rule(
+            0x00000002,
+            sid="S-1-5-11",
+            identity="NT AUTHORITY\\Authenticated Users",
+        )
+    ])
+
+    result = analyze_directory_acl_for_file_creation(acl)
+
+    assert result["assessment"] == "potential_write_permissions_detected"
+    assert result["potential_write_aces"][0]["rights_labels"] == [
+        "FILE_ADD_FILE (criar ficheiros)"
+    ]
+
+
+def test_candidate_directory_analysis_keeps_dacl_and_owner_control_relevant():
+    acl = make_acl([
+        make_rule(
+            0x00040000 | 0x00080000,
+            sid="S-1-5-11",
+            identity="NT AUTHORITY\\Authenticated Users",
+        )
+    ])
+
+    result = analyze_directory_acl_for_file_creation(acl)
+
+    assert result["assessment"] == "potential_write_permissions_detected"
+    assert result["potential_write_aces"][0]["rights_labels"] == [
+        "WRITE_DAC (alterar a DACL)",
+        "WRITE_OWNER (alterar o proprietário)",
+    ]

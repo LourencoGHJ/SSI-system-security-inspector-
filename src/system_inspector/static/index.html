@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#11161d">
+  <title>SSI | Estado do sistema</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+  <main class="page-shell">
+    <header class="page-heading">
+      <div>
+        <h1>Estado do sistema</h1>
+        <p class="page-subtitle">Inspeção local deste computador: processos, rede e controlos suportados pelo sistema operativo.</p>
+      </div>
+      <div class="heading-actions">
+        <span id="connectionStatus" class="connection-status"><span class="pulse"></span> A ligar</span>
+        <button id="scanButton" class="button button-primary" type="button">
+          <span id="scanButtonText">Nova inspeção</span>
+        </button>
+      </div>
+    </header>
+
+    <section class="scan-banner" aria-live="polite">
+      <div class="scan-banner-main">
+        <span id="scanStatusPill" class="status-pill status-pending">A iniciar</span>
+        <div>
+          <strong id="scanHeadline">Inspeção inicial</strong>
+          <p id="scanDescription">A recolher informação em modo de leitura.</p>
+        </div>
+      </div>
+      <div class="scan-meta">
+        <div><span>Última inspeção</span><strong id="lastScan">—</strong></div>
+        <div><span>Duração</span><strong id="scanDuration">—</strong></div>
+        <div><span>Próxima inspeção</span><strong id="nextScan">—</strong></div>
+      </div>
+    </section>
+
+    <div id="errorBanner" class="error-banner" hidden role="alert"></div>
+
+    <section id="loadingState" class="loading-panel">
+      <div id="loadingSpinner" class="loader"></div>
+      <div>
+        <strong id="loadingHeadline">A preparar inspeção local</strong>
+        <p id="loadingDescription">A dashboard vai recolher um novo snapshot deste computador. Nenhum relatório anterior é carregado.</p>
+      </div>
+    </section>
+
+    <div id="dashboardContent" hidden>
+      <section class="section-block">
+        <div class="section-heading">
+          <h2>Resumo da inspeção</h2>
+          <span id="scanVersion" class="muted-label">Inspeção #—</span>
+        </div>
+        <div class="metric-grid">
+          <article class="metric-card">
+            <span class="metric-label">Findings</span>
+            <strong id="metricFindings" class="metric-value">—</strong>
+            <small id="metricFindingsNote">Regras SSI</small>
+          </article>
+          <article class="metric-card">
+            <span class="metric-label">Portas em escuta</span>
+            <strong id="metricPorts" class="metric-value">—</strong>
+            <small id="metricWildcardNote">—</small>
+          </article>
+          <article class="metric-card">
+            <span class="metric-label">Processos</span>
+            <strong id="metricProcesses" class="metric-value">—</strong>
+            <small>Visíveis ao utilizador atual</small>
+          </article>
+          <article class="metric-card">
+            <span class="metric-label">Serviços Windows</span>
+            <strong id="metricServices" class="metric-value">—</strong>
+            <small id="metricServicesNote">—</small>
+          </article>
+        </div>
+
+        <div class="metric-grid network-metric-grid">
+          <article class="metric-card">
+            <span class="metric-label">Endpoints UDP</span>
+            <strong id="metricUdp" class="metric-value">—</strong>
+            <small id="metricUdpNote">—</small>
+          </article>
+          <article class="metric-card">
+            <span class="metric-label">Perfis de Firewall ativos</span>
+            <strong id="metricFirewallProfiles" class="metric-value">—</strong>
+            <small id="metricFirewallNote">—</small>
+          </article>
+          <article class="metric-card">
+            <span class="metric-label">Regras Allow de entrada</span>
+            <strong id="metricFirewallRules" class="metric-value">—</strong>
+            <small id="metricFirewallRulesNote">Regras ativas no ActiveStore</small>
+          </article>
+          <article class="metric-card">
+            <span class="metric-label">Sockets UDP wildcard</span>
+            <strong id="metricUdpWildcard" class="metric-value">—</strong>
+            <small>Não equivale a acessibilidade remota</small>
+          </article>
+        </div>
+      </section>
+
+      <section class="section-block">
+        <div class="section-heading">
+          <h2>Estado das fontes</h2>
+          <span id="collectionSummary" class="muted-label">—</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Componente</th><th>Estado</th><th>Detalhe</th></tr></thead>
+            <tbody id="collectionStatusTable">
+              <tr><td colspan="3" class="empty-cell">Sem estado de recolha disponível.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section-block">
+        <div class="section-heading section-heading-wrap">
+          <div>
+            <h2>Findings de segurança</h2>
+            <p class="section-description">Resultados das regras implementadas, acompanhados pela evidência recolhida.</p>
+          </div>
+          <div id="severitySummary" class="severity-summary"></div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Regra</th><th>Nível</th><th>Deteção</th><th>Evidência</th><th>Recomendação</th></tr>
+            </thead>
+            <tbody id="findingsTable">
+              <tr><td colspan="5" class="empty-cell">Sem relatório disponível.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section-block">
+        <div class="section-heading section-heading-wrap">
+          <div>
+            <h2>SSI-002 · Avaliação dos caminhos de serviço</h2>
+            <p class="section-description">Candidatos de resolução, existência dos ficheiros e permissões ACL do ficheiro e da pasta onde teria de ser criado.</p>
+          </div>
+          <span id="servicePathAssessmentCount" class="muted-label">—</span>
+        </div>
+        <div id="servicePathAssessments" class="path-assessment-list">
+          <p class="empty-cell">Sem avaliações de caminhos disponíveis.</p>
+        </div>
+        <p class="footnote">"Direitos relevantes detetados" é um sinal para revisão, não prova de acesso efetivo ou de exploração. Em diretórios, criar ficheiros (FILE_ADD_FILE, 0x2) é diferente de criar subdiretórios (FILE_ADD_SUBDIRECTORY, 0x4). As ACEs são apresentadas com principal, SID, máscara e herança; o SSI não calcula a autorização efetiva do token.</p>
+      </section>
+
+      <section class="two-column section-block">
+        <article class="panel">
+          <div class="panel-heading">
+            <h2>Portas TCP em escuta</h2>
+            <span id="listenerCount" class="count-tag">—</span>
+          </div>
+          <div class="table-wrap compact-table">
+            <table>
+              <thead><tr><th>Endereço local</th><th>Porta</th><th>Processo</th><th>PID</th></tr></thead>
+              <tbody id="listenersTable"><tr><td colspan="4" class="empty-cell">Sem dados disponíveis.</td></tr></tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-heading">
+            <h2>Serviços Windows</h2>
+            <span id="serviceCount" class="count-tag">—</span>
+          </div>
+          <div class="table-wrap compact-table">
+            <table>
+              <thead><tr><th>Serviço</th><th>Estado</th><th>Arranque</th><th>PID</th></tr></thead>
+              <tbody id="servicesTable"><tr><td colspan="4" class="empty-cell">Sem dados disponíveis.</td></tr></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+
+      <section class="section-block">
+        <div class="section-heading">
+          <h2>Contexto de rede e Firewall</h2>
+          <span id="firewallEvidenceStatus" class="muted-label">—</span>
+        </div>
+        <p class="section-description">
+          Perfis e regras Allow são evidência de configuração; a presença de uma regra não confirma, isoladamente, a acessibilidade efetiva de uma porta.
+        </p>
+        <div class="two-column">
+          <article class="panel">
+            <div class="panel-heading"><h3>Perfis da Firewall</h3></div>
+            <div class="table-wrap compact-table">
+              <table>
+                <thead><tr><th>Perfil</th><th>Estado</th><th>Entrada por defeito</th><th>Saída por defeito</th></tr></thead>
+                <tbody id="firewallProfilesTable"><tr><td colspan="4" class="empty-cell">Sem dados disponíveis.</td></tr></tbody>
+              </table>
+            </div>
+          </article>
+          <article class="panel">
+            <div class="panel-heading"><h3>Perfis de rede ativos</h3></div>
+            <div class="table-wrap compact-table">
+              <table>
+                <thead><tr><th>Interface</th><th>Categoria</th><th>IPv4</th><th>IPv6</th></tr></thead>
+                <tbody id="networkProfilesTable"><tr><td colspan="4" class="empty-cell">Sem dados disponíveis.</td></tr></tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+        <article class="panel section-panel-gap">
+          <div class="panel-heading"><h3>Regras Allow de entrada ativas</h3></div>
+          <div class="table-wrap compact-table">
+            <table>
+              <thead><tr><th>Regra</th><th>Perfil</th><th>Protocolo</th><th>Portas locais</th><th>Endereços remotos</th><th>Programa / serviço</th></tr></thead>
+              <tbody id="firewallRulesTable"><tr><td colspan="6" class="empty-cell">Sem dados disponíveis.</td></tr></tbody>
+            </table>
+          </div>
+        </article>
+        <article class="panel section-panel-gap">
+          <div class="panel-heading">
+            <h3>Endpoints UDP associados</h3>
+            <span id="udpEndpointCount" class="count-tag">—</span>
+          </div>
+          <p class="section-description">
+            UDP não tem estado TCP LISTEN. Um endpoint associado não prova que a aplicação aceita datagramas remotos.
+          </p>
+          <div class="table-wrap compact-table">
+            <table>
+              <thead><tr><th>Endereço local</th><th>Porta</th><th>Processo</th><th>PID</th></tr></thead>
+              <tbody id="udpEndpointsTable"><tr><td colspan="4" class="empty-cell">Sem dados disponíveis.</td></tr></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <section class="section-block panel">
+        <div class="panel-heading">
+          <h2>Processos em execução</h2>
+          <span id="processCount" class="count-tag">—</span>
+        </div>
+        <div class="table-wrap compact-table">
+          <table>
+            <thead><tr><th>PID</th><th>Processo</th><th>Utilizador</th></tr></thead>
+            <tbody id="processesTable"><tr><td colspan="3" class="empty-cell">Sem dados disponíveis.</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section-block">
+        <div class="section-heading section-heading-wrap">
+          <div>
+            <h2>Permissões dos serviços</h2>
+            <p class="section-description">Análise das ACL das pastas e dos ficheiros executáveis associados aos serviços Windows.</p>
+          </div>
+        </div>
+        <div class="permission-grid">
+          <article class="permission-card">
+            <div class="permission-heading">
+              <span class="permission-code">DIR</span>
+              <div><h3>Pastas dos executáveis</h3><span>SSI-003</span></div>
+            </div>
+            <div class="permission-numbers">
+              <div><strong id="dirTotal">—</strong><span>Analisadas</span></div>
+              <div><strong id="dirPotential">—</strong><span>ACE de escrita potenciais</span></div>
+              <div><strong id="dirUnresolved">—</strong><span>Inconclusivas</span></div>
+            </div>
+          </article>
+          <article class="permission-card">
+            <div class="permission-heading">
+              <span class="permission-code">EXE</span>
+              <div><h3>Ficheiros executáveis</h3><span>SSI-004</span></div>
+            </div>
+            <div class="permission-numbers">
+              <div><strong id="fileTotal">—</strong><span>Analisados</span></div>
+              <div><strong id="filePotential">—</strong><span>ACE de escrita potenciais</span></div>
+              <div><strong id="fileUnresolved">—</strong><span>Inconclusivas</span></div>
+            </div>
+          </article>
+        </div>
+        <div class="table-wrap acl-table">
+          <table>
+            <thead><tr><th>Objeto</th><th>Serviço</th><th>Estado</th><th>Avaliação</th><th>ACE potenciais</th><th>ACE privilegiadas</th><th>ACE Deny</th><th>ACE por resolver</th></tr></thead>
+            <tbody id="aclTable"><tr><td colspan="8" class="empty-cell">Sem resultados ACL.</td></tr></tbody>
+          </table>
+        </div>
+        <p class="footnote">Uma ACE de escrita potencial não confirma acesso efetivo por utilizadores não privilegiados. A análise não resolve associação a grupos, tokens de acesso ou a decisão completa de autorização do Windows.</p>
+      </section>
+
+      <section class="section-block panel system-panel">
+        <div class="panel-heading">
+          <h2>Informação do sistema</h2>
+        </div>
+        <div class="system-grid">
+          <div><span>Hostname</span><strong id="systemHostname">—</strong></div>
+          <div><span>Sistema operativo</span><strong id="systemOS">—</strong></div>
+          <div><span>Versão</span><strong id="systemRelease">—</strong></div>
+          <div><span>Arquitetura</span><strong id="systemArchitecture">—</strong></div>
+          <div><span>Python</span><strong id="systemPython">—</strong></div>
+          <div><span>Relatório gerado</span><strong id="systemGenerated">—</strong></div>
+        </div>
+      </section>
+    </div>
+
+    <footer class="page-footer">
+      <span>SSI / System Security Inspector</span>
+      <span>Inspeção local · apenas leitura</span>
+    </footer>
+  </main>
+</body>
+</html>

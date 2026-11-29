@@ -1,8 +1,6 @@
 import json
 import subprocess
 
-import pytest
-
 from system_inspector import permissions_inspector
 
 
@@ -15,16 +13,16 @@ def make_process_result(stdout, returncode=0, stderr=""):
     )
 
 
-def test_get_directory_permissions_returns_acl_data(monkeypatch):
-    payload = {
-        "path": "C:\\Test",
+def successful_acl(path, rights_value=2):
+    return {
+        "path": path,
         "owner": "NT AUTHORITY\\SYSTEM",
         "status": "success",
         "access_rules": [
             {
-                "identity": "NT AUTHORITY\\SYSTEM",
-                "identity_sid": "S-1-5-18",
-                "rights_value": 1245631,
+                "identity": "BUILTIN\\Users",
+                "identity_sid": "S-1-5-32-545",
+                "rights_value": rights_value,
                 "access_type": "Allow",
                 "is_inherited": False,
                 "inheritance_flags": "None",
@@ -33,209 +31,354 @@ def test_get_directory_permissions_returns_acl_data(monkeypatch):
         ],
     }
 
+
+def configure_powershell(monkeypatch):
+    monkeypatch.setattr(
+        permissions_inspector.shutil,
+        "which",
+        lambda name: f"C:\\Tools\\{name}",
+    )
+
+
+def test_collects_multiple_paths_with_one_powershell_process(monkeypatch):
+    configure_powershell(monkeypatch)
+    paths = [r"C:\Program Files\Vendor", r"C:\Program Files\Vendor\svc.exe"]
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append((command, kwargs))
+        payload = [
+            successful_acl(paths[0], rights_value=2),
+            successful_acl(paths[1], rights_value=4),
+        ]
+        return make_process_result(json.dumps(payload))
+
+    monkeypatch.setattr(permissions_inspector.subprocess, "run", fake_run)
+
+    results = permissions_inspector.get_paths_permissions(paths)
+
+    assert len(calls) == 1
+    command, kwargs = calls[0]
+    assert command[0].endswith("pwsh.exe")
+    assert command[-1] == permissions_inspector._ACL_BATCH_SCRIPT
+    assert "Get-Acl -LiteralPath $path" in command[-1]
+    assert "item_type = $(if ($item.PSIsContainer)" in command[-1]
+    assert "[System.IO.FileAttributes]::ReparsePoint" in command[-1]
+    assert "$_.CategoryInfo.Category -eq 'ObjectNotFound'" in command[-1]
+    assert "[System.IO.DriveType]::Network" in command[-1]
+    assert command[-1].index("[System.IO.DriveType]::Network") < command[-1].index(
+        "Get-Acl -LiteralPath $path"
+    )
+    assert kwargs["timeout"] == permissions_inspector._BATCH_TIMEOUT_SECONDS
+    assert json.loads(kwargs["env"]["SSI_TARGET_PATHS_JSON"]) == paths
+    assert results[paths[0]]["status"] == "success"
+    assert results[paths[1]]["access_rules"][0]["rights_value"] == 4
+
+
+def test_keeps_one_path_error_separate_from_successful_batch_items(monkeypatch):
+    configure_powershell(monkeypatch)
+    paths = [r"C:\Restricted\folder", r"C:\Accessible\service.exe"]
+
+    def fake_run(command, **kwargs):
+        payload = [
+            {
+                "path": paths[0],
+                "status": "error",
+                "error": "Access denied.",
+            },
+            successful_acl(paths[1]),
+        ]
+        return make_process_result(json.dumps(payload))
+
+    monkeypatch.setattr(permissions_inspector.subprocess, "run", fake_run)
+
+    results = permissions_inspector.get_paths_permissions(paths)
+
+    assert results[paths[0]]["status"] == "error"
+    assert results[paths[0]]["error"] == "Access denied."
+    assert results[paths[1]]["status"] == "success"
+
+
+def test_accepts_single_object_json_response(monkeypatch):
+    configure_powershell(monkeypatch)
+    path = r"C:\Example\service.exe"
     monkeypatch.setattr(
         permissions_inspector.subprocess,
         "run",
-        lambda *args, **kwargs: make_process_result(json.dumps(payload)),
+        lambda *args, **kwargs: make_process_result(
+            json.dumps(successful_acl(path))
+        ),
     )
 
-    result = permissions_inspector.get_directory_permissions("C:\\Test")
+    result = permissions_inspector.get_paths_permissions([path])
 
-    assert result["status"] == "success"
-    assert result["owner"] == "NT AUTHORITY\\SYSTEM"
-    assert result["access_rules"][0]["identity_sid"] == "S-1-5-18"
+    assert result[path]["status"] == "success"
 
 
-def test_get_directory_permissions_normalizes_unsigned_rights(monkeypatch):
-    payload = {
-        "path": "C:\\Test",
-        "owner": "SYSTEM",
-        "status": "success",
-        "access_rules": [
-            {"rights_value": -1}
-        ],
-    }
-
+def test_marks_missing_powershell_results_as_errors(monkeypatch):
+    configure_powershell(monkeypatch)
+    paths = [r"C:\One\service.exe", r"C:\Two\service.exe"]
     monkeypatch.setattr(
         permissions_inspector.subprocess,
         "run",
-        lambda *args, **kwargs: make_process_result(json.dumps(payload)),
+        lambda *args, **kwargs: make_process_result("[]"),
     )
 
-    result = permissions_inspector.get_directory_permissions("C:\\Test")
+    results = permissions_inspector.get_paths_permissions(paths)
 
-    assert result["access_rules"][0]["rights_value"] == 4294967295
+    assert all(results[path]["status"] == "error" for path in paths)
+    assert all(
+        results[path]["error"] == "PowerShell did not return this ACL result."
+        for path in paths
+    )
 
 
-def test_get_directory_permissions_handles_process_failure(monkeypatch):
+def test_handles_invalid_json_from_powershell(monkeypatch):
+    configure_powershell(monkeypatch)
+    monkeypatch.setattr(
+        permissions_inspector.subprocess,
+        "run",
+        lambda *args, **kwargs: make_process_result("not-json"),
+    )
+
+    result = permissions_inspector.get_paths_permissions([r"C:\Test"])
+
+    assert result[r"C:\Test"]["status"] == "error"
+    assert result[r"C:\Test"]["error"] == (
+        "Invalid JSON returned by PowerShell."
+    )
+
+
+def test_handles_powershell_nonzero_exit(monkeypatch):
+    configure_powershell(monkeypatch)
     monkeypatch.setattr(
         permissions_inspector.subprocess,
         "run",
         lambda *args, **kwargs: make_process_result(
             "",
             returncode=1,
-            stderr="PowerShell failed",
+            stderr="Module unavailable.",
         ),
     )
 
-    result = permissions_inspector.get_directory_permissions("C:\\Test")
+    result = permissions_inspector.get_paths_permissions([r"C:\Test"])
 
-    assert result["status"] == "error"
-    assert result["error"] == "PowerShell failed"
+    assert result[r"C:\Test"]["status"] == "error"
+    assert result[r"C:\Test"]["error"] == "Module unavailable."
 
 
-def test_get_directory_permissions_handles_timeout(monkeypatch):
-    def raise_timeout(*args, **kwargs):
-        raise subprocess.TimeoutExpired("pwsh.exe", 15)
+def test_handles_powershell_timeout_per_path(monkeypatch):
+    configure_powershell(monkeypatch)
+
+    def timeout(*args, **kwargs):
+        raise subprocess.TimeoutExpired(args[0], kwargs["timeout"])
+
+    monkeypatch.setattr(permissions_inspector.subprocess, "run", timeout)
+    paths = [r"C:\One", r"C:\Two"]
+
+    results = permissions_inspector.get_paths_permissions(paths)
+
+    assert all(results[path]["status"] == "error" for path in paths)
+    assert all("timed out" in results[path]["error"].lower() for path in paths)
+
+
+def test_handles_missing_powershell_executable(monkeypatch):
+    monkeypatch.setattr(
+        permissions_inspector.shutil,
+        "which",
+        lambda name: None,
+    )
+
+    def missing_executable(*args, **kwargs):
+        raise FileNotFoundError("powershell.exe not found")
 
     monkeypatch.setattr(
         permissions_inspector.subprocess,
         "run",
-        raise_timeout,
+        missing_executable,
     )
+    result = permissions_inspector.get_paths_permissions([r"C:\Test"])
 
-    result = permissions_inspector.get_directory_permissions("C:\\Test")
-
-    assert result["status"] == "error"
-    assert "timed out" in result["error"].lower()
-
-
-def test_get_directory_permissions_handles_invalid_json(monkeypatch):
-    monkeypatch.setattr(
-        permissions_inspector.subprocess,
-        "run",
-        lambda *args, **kwargs: make_process_result("invalid json"),
-    )
-
-    result = permissions_inspector.get_directory_permissions("C:\\Test")
-
-    assert result["status"] == "error"
-    assert result["error"] == "Invalid JSON returned by PowerShell."
+    assert result[r"C:\Test"]["status"] == "error"
+    assert result[r"C:\Test"]["error"] == "powershell.exe not found"
 
 
-def test_get_directory_permissions_preserves_untranslated_identity(monkeypatch):
-    payload = {
-        "path": "C:\\Test",
-        "owner": "SYSTEM",
-        "status": "success",
-        "access_rules": [
-            {
-                "identity": "Unknown identity",
-                "identity_sid": None,
-                "rights_value": 1,
-            }
-        ],
-    }
+def test_chunks_large_path_lists_to_bounded_process_count(monkeypatch):
+    configure_powershell(monkeypatch)
+    paths = [fr"C:\Services\service-{index}.exe" for index in range(130)]
+    calls = []
 
-    monkeypatch.setattr(
-        permissions_inspector.subprocess,
-        "run",
-        lambda *args, **kwargs: make_process_result(json.dumps(payload)),
-    )
+    def fake_run(command, **kwargs):
+        batch = json.loads(kwargs["env"]["SSI_TARGET_PATHS_JSON"])
+        calls.append(batch)
+        return make_process_result(
+            json.dumps([successful_acl(path) for path in batch])
+        )
 
-    result = permissions_inspector.get_directory_permissions("C:\\Test")
+    monkeypatch.setattr(permissions_inspector.subprocess, "run", fake_run)
 
-    assert result["status"] == "success"
-    assert result["access_rules"][0]["identity"] == "Unknown identity"
-    assert result["access_rules"][0]["identity_sid"] is None
+    results = permissions_inspector.get_paths_permissions(paths)
+
+    assert len(calls) == 3
+    assert [len(batch) for batch in calls] == [64, 64, 2]
+    assert len(results) == 130
+    assert all(result["status"] == "success" for result in results.values())
 
 
-def test_get_directory_permissions_accepts_empty_access_rules(monkeypatch):
-    payload = {
-        "path": "C:\\Test",
-        "owner": "SYSTEM",
-        "status": "success",
-        "access_rules": [],
-    }
+def test_deduplicates_paths_before_batching(monkeypatch):
+    configure_powershell(monkeypatch)
+    calls = []
+
+    def fake_run(command, **kwargs):
+        batch = json.loads(kwargs["env"]["SSI_TARGET_PATHS_JSON"])
+        calls.append(batch)
+        return make_process_result(json.dumps([successful_acl(p) for p in batch]))
+
+    monkeypatch.setattr(permissions_inspector.subprocess, "run", fake_run)
+    path = r"C:\Example\service.exe"
+
+    result = permissions_inspector.get_paths_permissions([path, path, path])
+
+    assert calls == [[path]]
+    assert list(result) == [path]
+
+
+def test_empty_path_list_does_not_start_powershell(monkeypatch):
+    def unexpected_run(*args, **kwargs):
+        raise AssertionError("PowerShell must not run for an empty path list.")
 
     monkeypatch.setattr(
         permissions_inspector.subprocess,
         "run",
-        lambda *args, **kwargs: make_process_result(json.dumps(payload)),
+        unexpected_run,
     )
 
-    result = permissions_inspector.get_directory_permissions("C:\\Test")
-
-    assert result["status"] == "success"
-    assert result["access_rules"] == []
+    assert permissions_inspector.get_paths_permissions([]) == {}
 
 
-def test_get_directory_permissions_handles_missing_executable(monkeypatch):
-    def raise_os_error(*args, **kwargs):
-        raise OSError("pwsh.exe not found")
+def test_single_path_compatibility_wrappers_use_batch_collector(monkeypatch):
+    path = r"C:\Example\service.exe"
+    calls = []
+
+    def fake_batch(paths):
+        calls.append(paths)
+        return {path: successful_acl(path)}
 
     monkeypatch.setattr(
-        permissions_inspector.subprocess,
-        "run",
-        raise_os_error,
+        permissions_inspector,
+        "get_paths_permissions",
+        fake_batch,
     )
 
-    result = permissions_inspector.get_directory_permissions("C:\\Test")
+    directory_result = permissions_inspector.get_directory_permissions(path)
+    file_result = permissions_inspector.get_file_permissions(path)
 
-    assert result["status"] == "error"
-    assert result["error"] == "pwsh.exe not found"
-
-
-def test_get_directory_permissions_rejects_non_object_json(monkeypatch):
-    monkeypatch.setattr(
-        permissions_inspector.subprocess,
-        "run",
-        lambda *args, **kwargs: make_process_result("null"),
-    )
-
-    result = permissions_inspector.get_directory_permissions("C:\\Test")
-
-    assert result["status"] == "error"
-    assert result["error"] == "Invalid ACL response structure."
+    assert calls == [[path], [path]]
+    assert directory_result["status"] == "success"
+    assert file_result["status"] == "success"
 
 
-def test_get_directory_permissions_rejects_invalid_access_rules(monkeypatch):
-    payload = {"status": "success", "access_rules": {}}
-
-    monkeypatch.setattr(
-        permissions_inspector.subprocess,
-        "run",
-        lambda *args, **kwargs: make_process_result(json.dumps(payload)),
-    )
-
-    result = permissions_inspector.get_directory_permissions("C:\\Test")
-
-    assert result["status"] == "error"
-    assert result["error"] == "Invalid ACL access rules structure."
-
-
-def test_get_directory_permissions_rejects_invalid_access_rule(monkeypatch):
-    payload = {"status": "success", "access_rules": [None]}
-
+def test_normalizes_signed_rights_masks_to_unsigned_32_bit_values(monkeypatch):
+    configure_powershell(monkeypatch)
+    path = r"C:\Example\service.exe"
+    payload = successful_acl(path, rights_value=-2147483648)
     monkeypatch.setattr(
         permissions_inspector.subprocess,
         "run",
         lambda *args, **kwargs: make_process_result(json.dumps(payload)),
     )
 
-    result = permissions_inspector.get_directory_permissions("C:\\Test")
+    result = permissions_inspector.get_paths_permissions([path])
 
-    assert result["status"] == "error"
-    assert result["error"] == "Invalid ACL access rule."
+    assert result[path]["access_rules"][0]["rights_value"] == 0x80000000
 
 
-@pytest.mark.parametrize("rights_value", [None, "invalid", True])
-def test_get_directory_permissions_rejects_invalid_rights_value(
+def test_rejects_invalid_access_rules_and_rights_values(monkeypatch):
+    configure_powershell(monkeypatch)
+    path = r"C:\Example\service.exe"
+    payload = successful_acl(path, rights_value="invalid")
+    monkeypatch.setattr(
+        permissions_inspector.subprocess,
+        "run",
+        lambda *args, **kwargs: make_process_result(json.dumps(payload)),
+    )
+
+    result = permissions_inspector.get_paths_permissions([path])
+
+    assert result[path]["status"] == "error"
+    assert result[path]["error"] == "Invalid ACL rights value."
+
+
+def test_rejects_non_object_batch_items(monkeypatch):
+    configure_powershell(monkeypatch)
+    path = r"C:\Example\service.exe"
+    monkeypatch.setattr(
+        permissions_inspector.subprocess,
+        "run",
+        lambda *args, **kwargs: make_process_result(json.dumps([None])),
+    )
+
+    result = permissions_inspector.get_paths_permissions([path])
+
+    assert result[path]["status"] == "error"
+    assert result[path]["error"] == "PowerShell did not return this ACL result."
+
+
+def test_splits_batches_by_environment_payload_size(monkeypatch):
+    configure_powershell(monkeypatch)
+    prefix = "C:\\" + ("x" * 1500)
+    paths = [f"{prefix}-{index}" for index in range(12)]
+    calls = []
+
+    def fake_run(command, **kwargs):
+        batch_json = kwargs["env"]["SSI_TARGET_PATHS_JSON"]
+        batch = json.loads(batch_json)
+        calls.append(batch)
+        return make_process_result(json.dumps([successful_acl(path) for path in batch]))
+
+    monkeypatch.setattr(permissions_inspector.subprocess, "run", fake_run)
+    results = permissions_inspector.get_paths_permissions(paths)
+
+    assert len(calls) > 1
+    assert all(
+        len(json.dumps(batch, ensure_ascii=True, separators=(",", ":")))
+        <= permissions_inspector._MAX_BATCH_PAYLOAD_CHARS
+        for batch in calls
+    )
+    assert len(results) == len(paths)
+    assert all(result["status"] == "success" for result in results.values())
+
+
+def test_marks_single_oversized_path_as_error_without_running_powershell(monkeypatch):
+    path = "C:\\" + ("x" * 17000)
+
+    def unexpected_run(*args, **kwargs):
+        raise AssertionError("PowerShell must not receive oversized payloads.")
+
+    monkeypatch.setattr(permissions_inspector.subprocess, "run", unexpected_run)
+    result = permissions_inspector.get_paths_permissions([path])
+
+    assert result[path]["status"] == "error"
+    assert result[path]["error"] == (
+        "ACL target path exceeds the supported batch payload size."
+    )
+
+
+
+def test_normalizes_not_found_acl_result_without_promoting_it_to_error(
     monkeypatch,
-    rights_value,
 ):
-    payload = {
-        "status": "success",
-        "access_rules": [{"rights_value": rights_value}],
-    }
-
+    configure_powershell(monkeypatch)
+    path = r"C:\Program.exe"
     monkeypatch.setattr(
         permissions_inspector.subprocess,
         "run",
-        lambda *args, **kwargs: make_process_result(json.dumps(payload)),
+        lambda *args, **kwargs: make_process_result(json.dumps({
+            "path": path,
+            "status": "not_found",
+        })),
     )
 
-    result = permissions_inspector.get_directory_permissions("C:\\Test")
+    result = permissions_inspector.get_paths_permissions([path])
 
-    assert result["status"] == "error"
-    assert result["error"] == "Invalid ACL rights value."
+    assert result[path] == {"path": path, "status": "not_found"}

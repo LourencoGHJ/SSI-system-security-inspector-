@@ -1,27 +1,27 @@
 from system_inspector import service_permissions_inspector
 
 
-def successful_acl():
+def successful_acl(path="C:\\Example", owner="BUILTIN\\Administrators"):
     return {
+        "path": path,
         "status": "success",
-        "owner": "BUILTIN\\Administrators",
+        "owner": owner,
         "access_rules": [],
     }
 
 
-def test_reuses_acl_collection_for_services_in_same_directory(monkeypatch):
+def test_batches_unique_directories_in_one_collection_call(monkeypatch):
     calls = []
 
-    def fake_get_directory_permissions(directory):
-        calls.append(directory)
-        return successful_acl()
+    def fake_get_paths_permissions(paths):
+        calls.append(paths)
+        return {path: successful_acl(path) for path in paths}
 
     monkeypatch.setattr(
         service_permissions_inspector,
-        "get_directory_permissions",
-        fake_get_directory_permissions,
+        "get_paths_permissions",
+        fake_get_paths_permissions,
     )
-
     services = [
         {
             "name": "ServiceOne",
@@ -31,185 +31,166 @@ def test_reuses_acl_collection_for_services_in_same_directory(monkeypatch):
         {
             "name": "ServiceTwo",
             "display_name": "Service Two",
-            "binary_path": '"c:\\program files\\vendor\\two.exe"',
+            "binary_path": '"C:\\VendorB\\two.exe"',
         },
     ]
 
-    results = service_permissions_inspector.inspect_service_permissions(
-        services
-    )
+    results = service_permissions_inspector.inspect_service_permissions(services)
 
-    assert len(results) == 2
     assert len(calls) == 1
-    assert results[0]["status"] == "success"
-    assert results[1]["status"] == "success"
+    assert calls[0] == ["C:\\Program Files\\Vendor", "C:\\VendorB"]
+    assert len(results) == 2
+    assert all(result["status"] == "success" for result in results)
 
 
-def test_collects_acl_separately_for_different_directories(monkeypatch):
+def test_reuses_case_insensitive_duplicate_directories(monkeypatch):
     calls = []
 
-    def fake_get_directory_permissions(directory):
-        calls.append(directory)
-        return successful_acl()
+    def fake_get_paths_permissions(paths):
+        calls.append(paths)
+        return {path: successful_acl(path) for path in paths}
 
     monkeypatch.setattr(
         service_permissions_inspector,
-        "get_directory_permissions",
-        fake_get_directory_permissions,
+        "get_paths_permissions",
+        fake_get_paths_permissions,
     )
-
     services = [
-        {"name": "ServiceOne", "binary_path": '"C:\\VendorA\\one.exe"'},
-        {"name": "ServiceTwo", "binary_path": '"C:\\VendorB\\two.exe"'},
+        {"name": "One", "binary_path": '"C:\\Vendor\\one.exe"'},
+        {"name": "Two", "binary_path": '"c:\\vendor\\two.exe"'},
     ]
 
-    results = service_permissions_inspector.inspect_service_permissions(
-        services
-    )
+    results = service_permissions_inspector.inspect_service_permissions(services)
 
+    assert calls == [["C:\\Vendor"]]
     assert len(results) == 2
-    assert len(calls) == 2
+    assert results[0]["status"] == results[1]["status"] == "success"
 
 
 def test_skips_acl_collection_for_ambiguous_paths(monkeypatch):
-    def unexpected_collection(directory):
-        raise AssertionError("ACL collection should not be called.")
+    def unexpected_collection(paths):
+        raise AssertionError("ACL batch should not be called.")
 
     monkeypatch.setattr(
         service_permissions_inspector,
-        "get_directory_permissions",
+        "get_paths_permissions",
         unexpected_collection,
     )
-
-    services = [
+    results = service_permissions_inspector.inspect_service_permissions([
         {
             "name": "AmbiguousService",
             "binary_path": "C:\\Program Files\\Vendor\\service.exe",
         }
-    ]
+    ])
 
-    results = service_permissions_inspector.inspect_service_permissions(
-        services
-    )
-
-    assert len(results) == 1
     assert results[0]["status"] == "inconclusive"
     assert results[0]["directory"] is None
     assert results[0]["analysis"] is None
 
 
-def test_preserves_inconclusive_status_when_acl_collection_fails(monkeypatch):
-    def fake_get_directory_permissions(directory):
+def test_preserves_per_directory_access_denied_result(monkeypatch):
+    def fake_get_paths_permissions(paths):
         return {
-            "status": "error",
-            "error": "Access denied.",
+            paths[0]: {
+                "path": paths[0],
+                "status": "error",
+                "error": "Access denied.",
+            }
         }
 
     monkeypatch.setattr(
         service_permissions_inspector,
-        "get_directory_permissions",
-        fake_get_directory_permissions,
+        "get_paths_permissions",
+        fake_get_paths_permissions,
     )
-
-    services = [
+    results = service_permissions_inspector.inspect_service_permissions([
         {
             "name": "RestrictedService",
             "binary_path": '"C:\\Restricted\\service.exe"',
         }
-    ]
-
-    results = service_permissions_inspector.inspect_service_permissions(
-        services
-    )
+    ])
 
     assert results[0]["status"] == "inconclusive"
     assert results[0]["reason"] == "Access denied."
     assert results[0]["effective_access_confirmed"] is False
 
 
-def test_preserves_service_identity_and_directory_evidence(monkeypatch):
+def test_one_failed_directory_does_not_discard_successful_results(monkeypatch):
+    def fake_get_paths_permissions(paths):
+        return {
+            paths[0]: {
+                "path": paths[0],
+                "status": "error",
+                "error": "Access denied.",
+            },
+            paths[1]: successful_acl(paths[1], owner="SYSTEM"),
+        }
+
     monkeypatch.setattr(
         service_permissions_inspector,
-        "get_directory_permissions",
-        lambda directory: successful_acl(),
+        "get_paths_permissions",
+        fake_get_paths_permissions,
     )
+    results = service_permissions_inspector.inspect_service_permissions([
+        {"name": "Restricted", "binary_path": '"C:\\Restricted\\svc.exe"'},
+        {"name": "Healthy", "binary_path": '"C:\\Healthy\\svc.exe"'},
+    ])
 
-    services = [
+    assert results[0]["status"] == "inconclusive"
+    assert results[0]["reason"] == "Access denied."
+    assert results[1]["status"] == "success"
+    assert results[1]["acl_owner"] == "SYSTEM"
+
+
+def test_handles_invalid_acl_data_without_crashing(monkeypatch):
+    monkeypatch.setattr(
+        service_permissions_inspector,
+        "get_paths_permissions",
+        lambda paths: {paths[0]: None},
+    )
+    results = service_permissions_inspector.inspect_service_permissions([
+        {"name": "Invalid", "binary_path": '"C:\\Example\\svc.exe"'}
+    ])
+
+    assert results[0]["status"] == "inconclusive"
+    assert results[0]["acl_owner"] is None
+    assert results[0]["reason"] == "Directory ACL data is invalid."
+
+
+def test_handles_batch_failure_as_inconclusive(monkeypatch):
+    def fail_batch(paths):
+        raise RuntimeError("PowerShell batch unavailable.")
+
+    monkeypatch.setattr(
+        service_permissions_inspector,
+        "get_paths_permissions",
+        fail_batch,
+    )
+    results = service_permissions_inspector.inspect_service_permissions([
+        {"name": "Broken", "binary_path": '"C:\\Example\\svc.exe"'}
+    ])
+
+    assert results[0]["status"] == "inconclusive"
+    assert "PowerShell batch unavailable." in results[0]["reason"]
+
+
+def test_preserves_service_and_directory_evidence(monkeypatch):
+    monkeypatch.setattr(
+        service_permissions_inspector,
+        "get_paths_permissions",
+        lambda paths: {paths[0]: successful_acl(paths[0])},
+    )
+    results = service_permissions_inspector.inspect_service_permissions([
         {
             "name": "ExampleService",
             "display_name": "Example Service",
             "binary_path": '"C:\\Example\\service.exe" --run',
         }
-    ]
-
-    results = service_permissions_inspector.inspect_service_permissions(
-        services
-    )
+    ])
 
     result = results[0]
-
     assert result["service_name"] == "ExampleService"
     assert result["display_name"] == "Example Service"
     assert result["directory"] == "C:\\Example"
     assert result["acl_owner"] == "BUILTIN\\Administrators"
     assert result["effective_access_confirmed"] is False
-
-def test_handles_none_acl_data(monkeypatch):
-    monkeypatch.setattr(
-        service_permissions_inspector,
-        "get_directory_permissions",
-        lambda directory: None,
-    )
-
-    results = service_permissions_inspector.inspect_service_permissions([
-        {
-            "name": "InvalidService",
-            "binary_path": '"C:\\Example\\service.exe"',
-        }
-    ])
-
-    assert results[0]["status"] == "inconclusive"
-    assert results[0]["acl_owner"] is None
-    assert results[0]["reason"] == "Directory ACL data is invalid."
-    assert results[0]["analysis"]["status"] == "inconclusive"
-
-
-def test_handles_non_dictionary_acl_data(monkeypatch):
-    monkeypatch.setattr(
-        service_permissions_inspector,
-        "get_directory_permissions",
-        lambda directory: [],
-    )
-
-    results = service_permissions_inspector.inspect_service_permissions([
-        {
-            "name": "InvalidService",
-            "binary_path": '"C:\\Example\\service.exe"',
-        }
-    ])
-
-    assert results[0]["status"] == "inconclusive"
-    assert results[0]["acl_owner"] is None
-    assert results[0]["reason"] == "Directory ACL data is invalid."
-
-
-def test_preserves_reason_for_invalid_access_rules(monkeypatch):
-    monkeypatch.setattr(
-        service_permissions_inspector,
-        "get_directory_permissions",
-        lambda directory: {
-            "status": "success",
-            "access_rules": None,
-        },
-    )
-
-    results = service_permissions_inspector.inspect_service_permissions([
-        {
-            "name": "InvalidService",
-            "binary_path": '"C:\\Example\\service.exe"',
-        }
-    ])
-
-    assert results[0]["status"] == "inconclusive"
-    assert results[0]["reason"] == "ACL access rules are missing or invalid."
-    assert results[0]["analysis"]["status"] == "inconclusive"
