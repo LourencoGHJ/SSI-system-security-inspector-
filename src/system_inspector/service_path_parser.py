@@ -3,7 +3,6 @@
 import ntpath
 import re
 
-
 QUOTED_EXECUTABLE_PATTERN = re.compile(
     r'^\s*"(?P<executable>[^"]+\.exe)"(?:\s|$)',
     re.IGNORECASE,
