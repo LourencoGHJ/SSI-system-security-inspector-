@@ -7,14 +7,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from system_inspector import network_inspector
-from system_inspector import process_inspector
-from system_inspector import security_analyzer
-from system_inspector import service_file_permissions_inspector
-from system_inspector import service_inspector
-from system_inspector import service_permissions_inspector
-from system_inspector import system_info
-
+from system_inspector import (
+    network_inspector,
+    process_inspector,
+    security_analyzer,
+    service_file_permissions_inspector,
+    service_inspector,
+    service_permissions_inspector,
+    system_info,
+)
 
 def _collect_component(
     name: str,
