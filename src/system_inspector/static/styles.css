@@ -470,3 +470,5 @@ tbody tr:hover { background: #1b2530; }
 .compact-table { max-height: 360px; }
 .compact-table thead th { position: sticky; top: 0; z-index: 1; }
 table { font-variant-numeric: tabular-nums; }
+
+.collection-status-note { color: var(--muted); }
