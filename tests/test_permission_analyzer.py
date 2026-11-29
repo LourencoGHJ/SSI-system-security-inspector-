@@ -91,9 +91,11 @@ def test_detects_generic_all_permission():
 
 def test_preserves_unknown_sid_as_unresolved_evidence():
     result = analyze_directory_acl(make_acl([make_rule(0x00000002, sid=None)]))
-    assert len(result["potential_write_aces"]) == 1
-    assert result["potential_write_aces"][0]["identity_sid"] is None
+    assert result["potential_write_aces"] == []
+    assert len(result["unresolved_write_aces"]) == 1
+    assert result["unresolved_write_aces"][0]["identity_sid"] is None
     assert result["unresolved_aces"] == 1
+    assert result["assessment"] == "inconclusive"
 
 
 def test_handles_failed_acl_collection():
@@ -149,7 +151,9 @@ def test_assesses_deny_only_permissions_without_allow():
 
 def test_preserves_potential_assessment_with_unresolved_sid():
     result = analyze_directory_acl(make_acl([make_rule(0x00000002, sid=None)]))
-    assert result["assessment"] == "potential_write_permissions_detected"
+    assert result["assessment"] == "inconclusive"
+    assert result["potential_write_aces"] == []
+    assert len(result["unresolved_write_aces"]) == 1
     assert result["unresolved_aces"] == 1
 
 
@@ -223,10 +227,11 @@ def test_preserves_unknown_sid_as_potential_and_unresolved():
         make_rule(0x00000002, sid=None)
     ]))
 
-    assert len(result["potential_write_aces"]) == 1
+    assert result["potential_write_aces"] == []
     assert result["privileged_write_aces"] == []
+    assert len(result["unresolved_write_aces"]) == 1
     assert result["unresolved_aces"] == 1
-    assert result["assessment"] == "potential_write_permissions_detected"
+    assert result["assessment"] == "inconclusive"
 
 
 def test_never_confirms_effective_access():
