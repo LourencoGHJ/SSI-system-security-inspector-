@@ -213,3 +213,26 @@ def test_preserves_reason_for_invalid_access_rules(monkeypatch):
     assert results[0]["status"] == "inconclusive"
     assert results[0]["reason"] == "ACL access rules are missing or invalid."
     assert results[0]["analysis"]["status"] == "inconclusive"
+
+
+
+def test_handles_unexpected_directory_acl_exception(monkeypatch):
+    def fail_collection(directory):
+        raise RuntimeError("Unexpected ACL provider failure.")
+
+    monkeypatch.setattr(
+        service_permissions_inspector,
+        "get_directory_permissions",
+        fail_collection,
+    )
+
+    results = service_permissions_inspector.inspect_service_permissions([
+        {
+            "name": "BrokenService",
+            "binary_path": '"C:\\Example\\service.exe"',
+        }
+    ])
+
+    assert results[0]["status"] == "inconclusive"
+    assert "Unexpected ACL provider failure." in results[0]["reason"]
+    assert results[0]["effective_access_confirmed"] is False
