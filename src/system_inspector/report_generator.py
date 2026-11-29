@@ -14,6 +14,7 @@ from system_inspector import (
     security_analyzer,
     service_file_permissions_inspector,
     service_inspector,
+    service_path_assessment_inspector,
     service_permissions_inspector,
     system_info,
 )
@@ -179,6 +180,7 @@ def collect_report() -> dict[str, Any]:
     services: list[dict[str, Any]] = []
     directory_permissions: list[dict[str, Any]] = []
     file_permissions: list[dict[str, Any]] = []
+    service_path_assessments: list[dict[str, Any]] = []
 
     if is_windows:
         firewall = _collect_component(
@@ -220,6 +222,19 @@ def collect_report() -> dict[str, Any]:
                 "services",
                 collection_status,
             )
+            service_path_assessments = _collect_component(
+                "service_path_assessments",
+                lambda: service_path_assessment_inspector.inspect_unquoted_service_paths(
+                    services
+                ),
+                [],
+                collection_status,
+            )
+            _mark_partial_from_dependency(
+                "service_path_assessments",
+                "services",
+                collection_status,
+            )
         else:
             reason = "Skipped because Windows service enumeration failed."
             _mark_skipped(
@@ -229,6 +244,11 @@ def collect_report() -> dict[str, Any]:
             )
             _mark_skipped(
                 "service_file_permissions",
+                reason,
+                collection_status,
+            )
+            _mark_skipped(
+                "service_path_assessments",
                 reason,
                 collection_status,
             )
@@ -251,6 +271,11 @@ def collect_report() -> dict[str, Any]:
         _mark_unsupported(
             "service_file_permissions",
             "Windows filesystem ACL inspection is only available on Windows.",
+            collection_status,
+        )
+        _mark_unsupported(
+            "service_path_assessments",
+            "Unquoted service path assessment requires Windows filesystem ACL inspection.",
             collection_status,
         )
 
@@ -277,6 +302,24 @@ def collect_report() -> dict[str, Any]:
             [],
             collection_status,
         )
+        assessment_by_service = {
+            item.get("service_name"): item
+            for item in service_path_assessments
+            if isinstance(item, dict) and item.get("service_name")
+        }
+        for finding in service_findings:
+            evidence = finding.get("evidence")
+            if not isinstance(evidence, dict):
+                continue
+            assessment = assessment_by_service.get(evidence.get("service_name"))
+            if assessment is None:
+                continue
+            evidence["path_assessment_status"] = assessment.get("status")
+            evidence["candidate_paths_count"] = assessment.get(
+                "candidate_count",
+                0,
+            )
+            evidence["path_assessment_reason"] = assessment.get("reason")
         findings.extend(service_findings)
         _mark_partial_from_dependency(
             "ssi_002_detection",
@@ -313,6 +356,10 @@ def collect_report() -> dict[str, Any]:
             "supported": is_windows,
             "reason": None if is_windows else "Windows ACL inspection is required.",
         },
+        "ssi_002_path_assessment": {
+            "supported": is_windows,
+            "reason": None if is_windows else "Windows ACL inspection is required.",
+        },
         "windows_firewall_inspection": {
             "supported": is_windows,
             "reason": None if is_windows else "Windows Firewall inspection is required.",
@@ -320,7 +367,7 @@ def collect_report() -> dict[str, Any]:
     }
 
     return {
-        "schema_version": 2,
+        "schema_version": 3,
         "generated_at": datetime.now(UTC).isoformat(),
         "platform_support": platform_support,
         "collection_status": collection_status,
@@ -332,6 +379,7 @@ def collect_report() -> dict[str, Any]:
         "services": services,
         "service_directory_permissions": directory_permissions,
         "service_file_permissions": file_permissions,
+        "service_path_assessments": service_path_assessments,
         "security_findings": findings,
     }
 

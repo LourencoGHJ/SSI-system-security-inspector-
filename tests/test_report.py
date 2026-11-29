@@ -80,6 +80,11 @@ def mock_system_data(
         "inspect_service_file_permissions",
         lambda services: [],
     )
+    monkeypatch.setattr(
+        report_generator.service_path_assessment_inspector,
+        "inspect_unquoted_service_paths",
+        lambda services: [],
+    )
 
 
 def test_generate_report_contains_expected_sections(monkeypatch, tmp_path):
@@ -109,9 +114,10 @@ def test_generate_report_contains_expected_sections(monkeypatch, tmp_path):
         "services",
         "service_directory_permissions",
         "service_file_permissions",
+        "service_path_assessments",
         "security_findings",
     }
-    assert report["schema_version"] == 2
+    assert report["schema_version"] == 3
     assert report["collection_status"]["system"]["status"] == "success"
     assert report["collection_status"]["listening_ports"]["status"] == "success"
     assert report["system"]["hostname"] == "test-pc"
@@ -123,6 +129,7 @@ def test_generate_report_contains_expected_sections(monkeypatch, tmp_path):
     assert report["services"][0]["name"] == "ExampleService"
     assert report["services"][0]["username"] == "LocalSystem"
     assert report["service_directory_permissions"] == []
+    assert report["service_path_assessments"] == []
     assert report["security_findings"] == []
     assert output_path.exists()
 
@@ -289,12 +296,14 @@ def test_generate_report_marks_windows_features_unsupported_on_linux(
     assert report["services"] == []
     assert report["service_directory_permissions"] == []
     assert report["service_file_permissions"] == []
+    assert report["service_path_assessments"] == []
 
     for feature in (
         "windows_services",
         "ssi_002_unquoted_service_paths",
         "ssi_003_service_directory_permissions",
         "ssi_004_service_file_permissions",
+        "ssi_002_path_assessment",
         "windows_firewall_inspection",
     ):
         assert report["platform_support"][feature]["supported"] is False
@@ -352,6 +361,7 @@ def test_collect_report_preserves_partial_results_and_records_source_errors(
     assert report["collection_status"]["services"]["status"] == "error"
     assert report["collection_status"]["service_directory_permissions"]["status"] == "skipped"
     assert report["collection_status"]["service_file_permissions"]["status"] == "skipped"
+    assert report["collection_status"]["service_path_assessments"]["status"] == "skipped"
     assert report["collection_status"]["ssi_001_detection"]["status"] == "skipped"
     assert report["collection_status"]["ssi_002_detection"]["status"] == "skipped"
     assert report["security_findings"] == []
@@ -414,6 +424,7 @@ def test_collect_report_records_partial_process_and_service_inventories(
     for component in (
         "service_directory_permissions",
         "service_file_permissions",
+        "service_path_assessments",
         "ssi_002_detection",
     ):
         assert report["collection_status"][component]["partial"] is True
@@ -449,3 +460,47 @@ def test_collect_report_preserves_udp_and_firewall_collection_errors(monkeypatch
     assert report["firewall"]["profiles"] == []
     assert report["collection_status"]["firewall"]["status"] == "error"
     assert report["collection_status"]["firewall"]["error_type"] == "RuntimeError"
+
+
+def test_collect_report_includes_path_assessment_and_links_it_to_ssi_002(
+    monkeypatch,
+):
+    mock_system_data(
+        monkeypatch,
+        binary_path=r"C:\Program Files\Vendor\service.exe",
+    )
+    assessment = {
+        "service_name": "ExampleService",
+        "status": "exploitability_not_observed",
+        "candidate_count": 1,
+        "reason": "No non-privileged write permissions were observed.",
+        "candidates": [],
+        "effective_access_confirmed": False,
+        "exploitability_confirmed": False,
+    }
+    monkeypatch.setattr(
+        report_generator.service_path_assessment_inspector,
+        "inspect_unquoted_service_paths",
+        lambda services: [assessment],
+    )
+
+    report = report_generator.collect_report()
+
+    assert report["schema_version"] == 3
+    assert report["service_path_assessments"] == [assessment]
+    assert (
+        report["security_findings"][0]["evidence"]["path_assessment_status"]
+        == "exploitability_not_observed"
+    )
+    assert (
+        report["security_findings"][0]["evidence"]["candidate_paths_count"]
+        == 1
+    )
+    assert (
+        report["security_findings"][0]["evidence"]["path_assessment_reason"]
+        == assessment["reason"]
+    )
+    assert (
+        report["collection_status"]["service_path_assessments"]["status"]
+        == "success"
+    )

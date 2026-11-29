@@ -67,6 +67,30 @@ def main(argv: list[str] | None = None) -> int:
             f"{len(firewall.get('inbound_allow_rules', []))} inbound allow rules"
         )
         print(f"Security findings: {len(report.get('security_findings', []))}")
+        path_assessments = report.get("service_path_assessments", [])
+        path_assessments = (
+            path_assessments if isinstance(path_assessments, list) else []
+        )
+        potential_paths = sum(
+            1 for item in path_assessments
+            if isinstance(item, dict)
+            and item.get("status") == "exploitability_potential"
+        )
+        not_observed_paths = sum(
+            1 for item in path_assessments
+            if isinstance(item, dict)
+            and item.get("status") == "exploitability_not_observed"
+        )
+        inconclusive_paths = sum(
+            1 for item in path_assessments
+            if isinstance(item, dict) and item.get("status") == "inconclusive"
+        )
+        print(
+            "Unquoted service path assessment: "
+            f"{len(path_assessments)} checked, {potential_paths} potential, "
+            f"{not_observed_paths} not observed, "
+            f"{inconclusive_paths} inconclusive"
+        )
         statuses = report.get("collection_status", {})
         errors = sum(
             1 for value in statuses.values()

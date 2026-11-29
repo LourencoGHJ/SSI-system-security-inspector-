@@ -27,6 +27,7 @@ def sample_report():
             "service_acl": {"status": "skipped", "reason": "Services unavailable."},
             "udp_endpoints": {"status": "success"},
             "firewall": {"status": "success"},
+            "service_path_assessments": {"status": "success"},
         },
         "system": {
             "hostname": "test-host",
@@ -115,6 +116,11 @@ def sample_report():
                 "analysis": None,
             }
         ],
+        "service_path_assessments": [
+            {"service_name": "Safe", "status": "exploitability_not_observed"},
+            {"service_name": "Potential", "status": "exploitability_potential"},
+            {"service_name": "Unknown", "status": "inconclusive"},
+        ],
     }
 
 
@@ -133,8 +139,8 @@ def test_build_dashboard_summary_counts_system_evidence():
     assert summary["hostname"] == "test-host"
     assert summary["platform"] == "Windows"
     assert summary["collection"] == {
-        "total": 5,
-        "successful": 2,
+        "total": 6,
+        "successful": 3,
         "partial": 1,
         "errors": 1,
         "skipped": 1,
@@ -159,6 +165,12 @@ def test_build_dashboard_summary_counts_system_evidence():
     assert summary["directory_acl"]["unresolved_write_aces"] == 1
     assert summary["directory_acl"]["inconclusive"] == 1
     assert summary["file_acl"]["inconclusive"] == 1
+    assert summary["service_path_assessment"] == {
+        "total": 3,
+        "potential": 1,
+        "not_observed": 1,
+        "inconclusive": 1,
+    }
 
 
 def test_dashboard_state_runs_initial_and_requested_scans():

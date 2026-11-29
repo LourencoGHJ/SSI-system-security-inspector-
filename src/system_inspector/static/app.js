@@ -235,6 +235,9 @@ function renderFindings(findings) {
       display_name: "Nome apresentado", binary_path: "Caminho binário",
       executable_path: "Executável", quoting_status: "Estado das aspas",
       username: "Conta", start_type: "Tipo de arranque", status: "Estado",
+      path_assessment_status: "Avaliação do caminho",
+      candidate_paths_count: "Candidatos analisados",
+      path_assessment_reason: "Resultado da avaliação",
     };
     const evidenceText = Object.entries(evidence)
       .filter(([key, value]) => value !== null && value !== undefined && key !== "exploitability_confirmed")

@@ -62,6 +62,9 @@ def test_collects_multiple_paths_with_one_powershell_process(monkeypatch):
     assert command[0].endswith("pwsh.exe")
     assert command[-1] == permissions_inspector._ACL_BATCH_SCRIPT
     assert "Get-Acl -LiteralPath $path" in command[-1]
+    assert "item_type = $(if ($item.PSIsContainer)" in command[-1]
+    assert "[System.IO.FileAttributes]::ReparsePoint" in command[-1]
+    assert "$_.CategoryInfo.Category -eq 'ObjectNotFound'" in command[-1]
     assert "[System.IO.DriveType]::Network" in command[-1]
     assert command[-1].index("[System.IO.DriveType]::Network") < command[-1].index(
         "Get-Acl -LiteralPath $path"
@@ -359,3 +362,23 @@ def test_marks_single_oversized_path_as_error_without_running_powershell(monkeyp
     assert result[path]["error"] == (
         "ACL target path exceeds the supported batch payload size."
     )
+
+
+
+def test_normalizes_not_found_acl_result_without_promoting_it_to_error(
+    monkeypatch,
+):
+    configure_powershell(monkeypatch)
+    path = r"C:\Program.exe"
+    monkeypatch.setattr(
+        permissions_inspector.subprocess,
+        "run",
+        lambda *args, **kwargs: make_process_result(json.dumps({
+            "path": path,
+            "status": "not_found",
+        })),
+    )
+
+    result = permissions_inspector.get_paths_permissions([path])
+
+    assert result[path] == {"path": path, "status": "not_found"}

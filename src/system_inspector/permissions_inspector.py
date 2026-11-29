@@ -29,6 +29,26 @@ $results = @(
                 }
             }
 
+            # Inspect each local path component before Get-Acl. Do not follow
+            # junctions or symbolic links which could redirect a local scan.
+            $relativePath = $path.Substring($driveRoot.Length)
+            $currentPath = $driveRoot
+            foreach ($component in ($relativePath -split '[\\/]+')) {
+                if ([string]::IsNullOrWhiteSpace($component)) {
+                    continue
+                }
+
+                $currentPath = [System.IO.Path]::Combine($currentPath, $component)
+                $componentItem = Get-Item -LiteralPath $currentPath -Force -ErrorAction Stop
+                if (
+                    ($componentItem.Attributes -band
+                        [System.IO.FileAttributes]::ReparsePoint) -ne 0
+                ) {
+                    throw 'Reparse-point path components are not inspected.'
+                }
+            }
+
+            $item = Get-Item -LiteralPath $path -Force -ErrorAction Stop
             $acl = Get-Acl -LiteralPath $path -ErrorAction Stop
             $rules = @(
                 foreach ($rule in $acl.Access) {
@@ -57,15 +77,28 @@ $results = @(
             [PSCustomObject]@{
                 path = $path
                 owner = $acl.Owner
+                item_type = $(if ($item.PSIsContainer) { 'directory' } else { 'file' })
                 access_rules = $rules
                 status = 'success'
             }
         }
         catch {
-            [PSCustomObject]@{
-                path = $path
-                status = 'error'
-                error = $_.Exception.Message
+            if (
+                $_.CategoryInfo.Category -eq 'ObjectNotFound' -or
+                $_.Exception -is [System.IO.FileNotFoundException] -or
+                $_.Exception -is [System.IO.DirectoryNotFoundException]
+            ) {
+                [PSCustomObject]@{
+                    path = $path
+                    status = 'not_found'
+                }
+            }
+            else {
+                [PSCustomObject]@{
+                    path = $path
+                    status = 'error'
+                    error = $_.Exception.Message
+                }
             }
         }
     }
@@ -88,6 +121,9 @@ def _validate_acl_result(
         return _error_result(path, "Invalid ACL response structure.")
 
     status = result.get("status")
+    if status == "not_found":
+        return {"path": path, "status": "not_found"}
+
     if status == "error":
         return {
             "path": path,

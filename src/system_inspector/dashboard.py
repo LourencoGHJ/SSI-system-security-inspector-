@@ -135,6 +135,27 @@ def build_dashboard_summary(report: dict[str, Any]) -> dict[str, Any]:
     services = services if isinstance(services, list) else []
     findings = report.get("security_findings")
     findings = findings if isinstance(findings, list) else []
+    path_assessments = report.get("service_path_assessments")
+    path_assessments = (
+        path_assessments if isinstance(path_assessments, list) else []
+    )
+    path_assessment_summary = {
+        "total": len(path_assessments),
+        "potential": sum(
+            1 for item in path_assessments
+            if isinstance(item, dict)
+            and item.get("status") == "exploitability_potential"
+        ),
+        "not_observed": sum(
+            1 for item in path_assessments
+            if isinstance(item, dict)
+            and item.get("status") == "exploitability_not_observed"
+        ),
+        "inconclusive": sum(
+            1 for item in path_assessments
+            if isinstance(item, dict) and item.get("status") == "inconclusive"
+        ),
+    }
 
     running_services = sum(
         1
@@ -202,6 +223,7 @@ def build_dashboard_summary(report: dict[str, Any]) -> dict[str, Any]:
         "file_acl": _permission_summary(
             report.get("service_file_permissions")
         ),
+        "service_path_assessment": path_assessment_summary,
     }
 
 

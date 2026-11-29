@@ -31,6 +31,9 @@ def test_scan_command_generates_report(monkeypatch, tmp_path, capsys):
                 "status": "inconclusive",
             }],
             "service_file_permissions": [],
+            "service_path_assessments": [
+                {"status": "exploitability_not_observed"},
+            ],
             "collection_status": {
                 "processes": {
                     "status": "success",
@@ -51,6 +54,10 @@ def test_scan_command_generates_report(monkeypatch, tmp_path, capsys):
     assert "TCP listening ports: 1" in output
     assert "UDP bound endpoints: 1" in output
     assert "Firewall evidence: 1 profiles, 1 inbound allow rules" in output
+    assert (
+        "Unquoted service path assessment: 1 checked, 0 potential, "
+        "1 not observed, 0 inconclusive"
+    ) in output
     assert (
         "Collection status: 0 errors, 0 skipped, 1 partial, "
         "1 inconclusive ACL items"
