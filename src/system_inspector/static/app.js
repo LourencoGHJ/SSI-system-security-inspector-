@@ -13,6 +13,9 @@ const elements = {
   errorBanner: document.getElementById("errorBanner"),
   loadingState: document.getElementById("loadingState"),
   dashboardContent: document.getElementById("dashboardContent"),
+  loadingHeadline: document.getElementById("loadingHeadline"),
+  loadingDescription: document.getElementById("loadingDescription"),
+  loadingSpinner: document.getElementById("loadingSpinner"),
 };
 
 let currentVersion = -1;
@@ -95,8 +98,34 @@ function renderScanState(state) {
     elements.errorBanner.textContent = "";
   }
 
-  elements.loadingState.hidden = Boolean(state.scan_version);
-  elements.dashboardContent.hidden = !state.scan_version;
+  const hasSuccessfulReport = Number(state.scan_version || 0) > 0;
+  elements.loadingState.hidden = hasSuccessfulReport;
+  elements.dashboardContent.hidden = !hasSuccessfulReport;
+
+  if (!hasSuccessfulReport) {
+    const loadingMessages = {
+      starting: [
+        "A preparar inspeção local",
+        "A iniciar uma recolha nova neste computador. Nenhum relatório guardado será reutilizado.",
+      ],
+      queued: [
+        "Inspeção local na fila",
+        "A recolha começa assim que o worker estiver disponível.",
+      ],
+      running: [
+        "A recolher dados deste computador",
+        "A consultar os processos, sockets e controlos suportados neste sistema operativo.",
+      ],
+      error: [
+        "A primeira inspeção não foi concluída",
+        "Não existe um relatório anterior a apresentar. Corrige a causa indicada e seleciona Nova inspeção para repetir a recolha.",
+      ],
+    };
+    const [loadingTitle, loadingText] = loadingMessages[status] || loadingMessages.starting;
+    elements.loadingHeadline.textContent = loadingTitle;
+    elements.loadingDescription.textContent = loadingText;
+    elements.loadingSpinner.hidden = status === "error";
+  }
 }
 
 function renderSummary(summary) {
@@ -181,6 +210,7 @@ function renderCollectionStatus(statuses, summary) {
     success: "Concluído",
     error: "Erro",
     skipped: "Ignorado",
+    unsupported: "Não suportado",
     unsupported: "Não suportado",
   };
   const errorStates = new Set(["error", "skipped"]);
@@ -373,6 +403,7 @@ function renderFirewallSnapshot(firewall, collectionStatus) {
 function displayStatus(value) {
   const labels = {
     running: "Em execução",
+    unsupported: "Não suportado",
     stopped: "Parado",
     paused: "Em pausa",
     start_pending: "A iniciar",

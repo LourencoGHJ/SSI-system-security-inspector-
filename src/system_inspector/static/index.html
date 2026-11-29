@@ -14,7 +14,7 @@
     <header class="page-heading">
       <div>
         <h1>Estado do sistema</h1>
-        <p class="page-subtitle">Inspeção local de processos, sockets TCP, serviços Windows e permissões.</p>
+        <p class="page-subtitle">Inspeção local deste computador: processos, rede e controlos suportados pelo sistema operativo.</p>
       </div>
       <div class="heading-actions">
         <span id="connectionStatus" class="connection-status"><span class="pulse"></span> A ligar</span>
@@ -42,10 +42,10 @@
     <div id="errorBanner" class="error-banner" hidden role="alert"></div>
 
     <section id="loadingState" class="loading-panel">
-      <div class="loader"></div>
+      <div id="loadingSpinner" class="loader"></div>
       <div>
-        <strong>A recolher dados do sistema</strong>
-        <p>A primeira inspeção pode demorar devido à consulta das ACL dos serviços e respetivos executáveis.</p>
+        <strong id="loadingHeadline">A preparar inspeção local</strong>
+        <p id="loadingDescription">A dashboard vai recolher um novo snapshot deste computador. Nenhum relatório anterior é carregado.</p>
       </div>
     </section>
 
