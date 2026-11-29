@@ -86,6 +86,7 @@ def _collection_summary(items: Any) -> dict[str, int]:
     summary = {
         "total": len(sources),
         "successful": 0,
+        "partial": 0,
         "errors": 0,
         "skipped": 0,
         "unsupported": 0,
@@ -96,7 +97,9 @@ def _collection_summary(items: Any) -> dict[str, int]:
             if isinstance(result, dict)
             else "unknown"
         )
-        if status == "success":
+        if status == "success" and result.get("partial") is True:
+            summary["partial"] += 1
+        elif status == "success":
             summary["successful"] += 1
         elif status == "error":
             summary["errors"] += 1
