@@ -21,8 +21,8 @@ def mock_system_data(
     )
     monkeypatch.setattr(
         report_generator.process_inspector,
-        "get_running_processes",
-        lambda: [{"pid": 123, "name": "example.exe", "username": "user"}],
+        "collect_running_processes",
+        lambda: ([{"pid": 123, "name": "example.exe", "username": "user"}], 0),
     )
     monkeypatch.setattr(
         report_generator.network_inspector,
@@ -31,8 +31,8 @@ def mock_system_data(
     )
     monkeypatch.setattr(
         report_generator.service_inspector,
-        "get_windows_services",
-        lambda: [{
+        "collect_windows_services",
+        lambda: ([{
             "name": "ExampleService",
             "display_name": "Example Service",
             "status": "running",
@@ -40,7 +40,7 @@ def mock_system_data(
             "pid": 123,
             "binary_path": binary_path,
             "username": "LocalSystem",
-        }],
+        }], 0),
     )
     monkeypatch.setattr(
         report_generator.service_permissions_inspector,
@@ -304,7 +304,7 @@ def test_collect_report_preserves_partial_results_and_records_source_errors(
     )
     monkeypatch.setattr(
         report_generator.service_inspector,
-        "get_windows_services",
+        "collect_windows_services",
         fail_service_enumeration,
     )
 
@@ -336,3 +336,44 @@ def test_collect_report_marks_unsupported_windows_components_on_linux(
     assert report["collection_status"]["service_directory_permissions"]["status"] == "unsupported"
     assert report["collection_status"]["service_file_permissions"]["status"] == "unsupported"
     assert report["collection_status"]["ssi_002_detection"]["status"] == "unsupported"
+
+
+def test_collect_report_records_partial_process_and_service_inventories(
+    monkeypatch,
+):
+    mock_system_data(monkeypatch)
+
+    monkeypatch.setattr(
+        report_generator.process_inspector,
+        "collect_running_processes",
+        lambda: ([{"pid": 101, "name": "visible.exe", "username": "user"}], 2),
+    )
+    monkeypatch.setattr(
+        report_generator.service_inspector,
+        "collect_windows_services",
+        lambda: ([{
+            "name": "VisibleService",
+            "display_name": "Visible Service",
+            "status": "running",
+            "start_type": "automatic",
+            "pid": 101,
+            "binary_path": "C:\\Example\\service.exe",
+            "username": "LocalSystem",
+        }], 1),
+    )
+
+    report = report_generator.collect_report()
+
+    assert len(report["processes"]) == 1
+    assert len(report["services"]) == 1
+    assert report["collection_status"]["processes"] == {
+        "status": "success",
+        "partial": True,
+        "skipped_items": 2,
+        "message": (
+            "2 item(s) were inaccessible or changed during collection; "
+            "this inventory is partial."
+        ),
+    }
+    assert report["collection_status"]["services"]["partial"] is True
+    assert report["collection_status"]["services"]["skipped_items"] == 1
