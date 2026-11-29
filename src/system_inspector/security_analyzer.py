@@ -1,6 +1,5 @@
 import re
 
-
 WILDCARD_ADDRESSES = {"0.0.0.0", "::"}
 
 
