@@ -57,10 +57,10 @@ function addEmptyRow(body, message, columns) {
 function renderScanState(state) {
   const status = state.scan_status || "starting";
   const labels = {
-    ready: ["Atualizado", "Inspeção concluída", "O último relatório foi recolhido com sucesso.", "status-ready"],
-    running: ["A analisar", "Inspeção em curso", "A recolher dados do sistema. O relatório anterior mantém-se disponível.", "status-running"],
-    error: ["Erro", "A inspeção falhou", "O último relatório válido foi preservado.", "status-error"],
-    starting: ["A iniciar", "A preparar a inspeção", "A primeira recolha será iniciada automaticamente.", "status-pending"],
+    ready: ["Concluída", "Inspeção concluída", "O último relatório foi recolhido com sucesso.", "status-ready"],
+    running: ["Em curso", "Inspeção em execução", "A recolher dados. O último relatório válido continua disponível.", "status-running"],
+    error: ["Erro", "Falha na inspeção", "O último relatório válido foi preservado.", "status-error"],
+    starting: ["Inicialização", "A aguardar a primeira inspeção", "A recolha será iniciada automaticamente.", "status-pending"],
   };
   const [pill, headline, description, className] = labels[status] || labels.starting;
 
@@ -72,7 +72,7 @@ function renderScanState(state) {
   elements.scanDuration.textContent = formatDuration(state.scan_duration_ms);
   elements.nextScan.textContent = formatDate(state.next_scan_at);
   elements.scanButton.disabled = status === "running";
-  elements.scanButtonText.textContent = status === "running" ? "A analisar…" : "Run scan";
+  elements.scanButtonText.textContent = status === "running" ? "A analisar…" : "Nova inspeção";
 
   if (status === "error" && state.last_error) {
     elements.errorBanner.textContent = `A última recolha falhou: ${state.last_error}`;
@@ -88,9 +88,9 @@ function renderScanState(state) {
 
 function renderSummary(summary) {
   setText("metricFindings", summary.findings_total);
-  setText("metricFindingsNote", "Findings das regras de deteção SSI");
+  setText("metricFindingsNote", "Deteções pelas regras SSI");
   setText("metricPorts", summary.listening_ports_total);
-  setText("metricWildcardNote", `${summary.wildcard_listeners || 0} bindings wildcard`);
+  setText("metricWildcardNote", `${summary.wildcard_listeners || 0} endereços wildcard`);
   setText("metricProcesses", summary.processes_total);
   setText("metricServices", summary.services_total);
   setText("metricServicesNote", `${summary.services_running || 0} em execução`);
@@ -98,7 +98,7 @@ function renderSummary(summary) {
   setText("serviceCount", summary.services_total);
 
   const version = Number(currentVersion);
-  setText("scanVersion", `Scan #${version}`);
+  setText("scanVersion", `Inspeção #${version}`);
 
   const severity = summary.findings_by_severity || {};
   const container = document.getElementById("severitySummary");
@@ -109,13 +109,14 @@ function renderSummary(summary) {
     if (!count) continue;
     const chip = document.createElement("span");
     chip.className = `severity-chip severity-${level}`;
-    chip.textContent = `${level}: ${count}`;
+    const names = { critical: "Crítico", high: "Alto", medium: "Médio", low: "Baixo" };
+    chip.textContent = `${names[level] || level}: ${count}`;
     container.appendChild(chip);
   }
   if (!container.childElementCount) {
     const chip = document.createElement("span");
     chip.className = "severity-chip";
-    chip.textContent = "0 findings";
+    chip.textContent = "0 deteções";
     container.appendChild(chip);
   }
 
@@ -155,14 +156,29 @@ function renderFindings(findings) {
     severityCell.appendChild(severity);
     row.appendChild(severityCell);
 
-    addCell(row, finding.title || "Untitled finding");
+    const titles = {
+      "SSI-001": "Serviço à escuta em todas as interfaces",
+      "SSI-002": "Caminho do executável do serviço com aspas inválidas",
+    };
+    addCell(row, titles[finding.rule_id] || finding.title || "Deteção sem título");
     const evidence = finding.evidence || {};
+    const evidenceNames = {
+      addresses: "Endereços", port: "Porta", pid: "PID",
+      process_name: "Processo", service_name: "Serviço",
+      display_name: "Nome apresentado", binary_path: "Caminho binário",
+      executable_path: "Executável", quoting_status: "Estado das aspas",
+      username: "Conta", start_type: "Tipo de arranque", status: "Estado",
+    };
     const evidenceText = Object.entries(evidence)
       .filter(([key, value]) => value !== null && value !== undefined && key !== "exploitability_confirmed")
-      .map(([key, value]) => `${key}: ${Array.isArray(value) ? value.join(", ") : value}`)
+      .map(([key, value]) => `${evidenceNames[key] || key}: ${Array.isArray(value) ? value.join(", ") : value}`)
       .join(" · ");
-    addCell(row, evidenceText || finding.description || "No evidence details.", "evidence-text");
-    addCell(row, finding.recommendation || "Review the evidence.", "recommendation-text");
+    addCell(row, evidenceText || finding.description || "Sem detalhes de evidência.", "evidence-text");
+    const recommendations = {
+      "SSI-001": "Confirmar se o serviço necessita de aceitar ligações em todas as interfaces e validar a exposição na configuração de rede e firewall.",
+      "SSI-002": "Verificar o caminho do executável e corrigir as aspas; rever também as permissões da pasta e do ficheiro.",
+    };
+    addCell(row, recommendations[finding.rule_id] || finding.recommendation || "Rever a evidência recolhida.", "recommendation-text");
     body.appendChild(row);
   }
 }
@@ -179,7 +195,7 @@ function renderListeners(listeners) {
     const row = document.createElement("tr");
     addCell(row, listener.address);
     addCell(row, listener.port);
-    addCell(row, listener.process_name || "Unknown");
+    addCell(row, listener.process_name || "Desconhecido");
     addCell(row, listener.pid);
     body.appendChild(row);
   }
@@ -225,10 +241,10 @@ function renderAclChecks(directories, files) {
   body.replaceChildren();
   const checks = [];
   for (const item of Array.isArray(directories) ? directories : []) {
-    checks.push({ ...item, object_type: "Directory", object_path: item.directory });
+    checks.push({ ...item, object_type: "Pasta", object_path: item.directory });
   }
   for (const item of Array.isArray(files) ? files : []) {
-    checks.push({ ...item, object_type: "File", object_path: item.executable_path });
+    checks.push({ ...item, object_type: "Ficheiro", object_path: item.executable_path });
   }
   if (checks.length === 0) {
     addEmptyRow(body, "Não existem resultados ACL nesta plataforma.", 7);
@@ -241,7 +257,7 @@ function renderAclChecks(directories, files) {
     addCell(row, item.object_path || item.object_type);
     addCell(row, item.service_name || "Unknown");
     addCell(row, item.status || "inconclusive");
-    addCell(row, analysis.assessment || analysis.reason || item.reason || "Not assessed");
+    addCell(row, analysis.assessment || analysis.reason || item.reason || "Não avaliado");
     addCell(row, Array.isArray(analysis.potential_write_aces) ? analysis.potential_write_aces.length : 0);
     addCell(row, Array.isArray(analysis.privileged_write_aces) ? analysis.privileged_write_aces.length : 0);
     addCell(row, Array.isArray(analysis.deny_write_aces) ? analysis.deny_write_aces.length : 0);
@@ -318,7 +334,7 @@ async function refreshDashboard() {
 
 async function requestScan() {
   elements.scanButton.disabled = true;
-  elements.scanButtonText.textContent = "A pedir…";
+  elements.scanButtonText.textContent = "A solicitar…";
   try {
     await fetchJSON("/api/scan", { method: "POST" });
     await refreshDashboard();
