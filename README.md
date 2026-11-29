@@ -51,10 +51,13 @@ Open http://127.0.0.1:8765.
 - The browser refreshes dashboard state every 3 seconds.
 - A full system inspection starts at launch and repeats every 60 seconds by default.
 - The Run scan button requests an immediate inspection.
-- Only one inspection runs at a time. If a scan is already running, another request is rejected.
+- Only one inspection can be queued or running at a time. Duplicate manual requests are rejected.
 - The most recent successful report remains visible if a later scan fails.
+- Individual collection sources report success, error, skipped or unsupported status; an empty fallback list is not treated as proof that no objects exist.
 
 The full inspection can take longer than the browser refresh interval, especially when many service directories and executable ACLs must be queried. The browser refresh interval is not the scan interval.
+
+SSI batches filesystem ACL requests through PowerShell instead of starting one PowerShell process for every service path. Each batch is bounded by the number and serialized size of its paths. Results and errors remain separate per directory or executable, so one inaccessible object does not discard successful results for other objects.
 
 The server binds exclusively to loopback (127.0.0.1 or localhost). It does not expose host information to the local network. The dashboard reads report data from memory; it does not create a new JSON file on every refresh.
 
@@ -116,3 +119,4 @@ GitHub Actions runs the test suite on Windows and Ubuntu with Python 3.13.
 - JSON reports may contain hostnames, usernames, process names and filesystem paths. Keep generated reports private.
 - Access-denied and ambiguous evidence should remain inconclusive rather than being converted into a positive or negative security claim.
 - A failed collector is marked explicitly in `collection_status`; an empty fallback list must not be interpreted as proof that no objects exist.
+- ACL collection uses bounded PowerShell batches. A per-object access error remains attached to that object and does not invalidate other successful results in the same batch.
