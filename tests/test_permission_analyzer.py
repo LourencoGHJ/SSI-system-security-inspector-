@@ -1,5 +1,6 @@
 from system_inspector.permission_analyzer import (
     analyze_directory_acl,
+    analyze_directory_acl_for_file_creation,
     analyze_filesystem_acl,
 )
 
@@ -294,3 +295,60 @@ def test_filesystem_analyzer_rejects_unknown_object_type():
     )
 
     assert result["status"] == "inconclusive"
+
+
+
+def test_candidate_directory_analysis_ignores_create_subdirectory_only_ace():
+    acl = make_acl([
+        make_rule(
+            0x00000004,
+            sid="S-1-5-11",
+            identity="NT AUTHORITY\\Authenticated Users",
+        )
+    ])
+
+    result = analyze_directory_acl_for_file_creation(acl)
+
+    assert result["status"] == "success"
+    assert result["scope"] == "candidate_file_creation"
+    assert result["assessment"] == "no_allow_write_permissions_detected"
+    assert result["potential_write_aces"] == []
+    assert result["ignored_non_file_creation_aces"][0]["rights_labels"] == [
+        "FILE_ADD_SUBDIRECTORY (criar subdiretórios)"
+    ]
+    assert result["effective_access_confirmed"] is False
+
+
+def test_candidate_directory_analysis_detects_file_creation_permission():
+    acl = make_acl([
+        make_rule(
+            0x00000002,
+            sid="S-1-5-11",
+            identity="NT AUTHORITY\\Authenticated Users",
+        )
+    ])
+
+    result = analyze_directory_acl_for_file_creation(acl)
+
+    assert result["assessment"] == "potential_write_permissions_detected"
+    assert result["potential_write_aces"][0]["rights_labels"] == [
+        "FILE_ADD_FILE (criar ficheiros)"
+    ]
+
+
+def test_candidate_directory_analysis_keeps_dacl_and_owner_control_relevant():
+    acl = make_acl([
+        make_rule(
+            0x00040000 | 0x00080000,
+            sid="S-1-5-11",
+            identity="NT AUTHORITY\\Authenticated Users",
+        )
+    ])
+
+    result = analyze_directory_acl_for_file_creation(acl)
+
+    assert result["assessment"] == "potential_write_permissions_detected"
+    assert result["potential_write_aces"][0]["rights_labels"] == [
+        "WRITE_DAC (alterar a DACL)",
+        "WRITE_OWNER (alterar o proprietário)",
+    ]

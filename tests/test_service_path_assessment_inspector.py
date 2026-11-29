@@ -143,6 +143,38 @@ def test_assesses_vgc_like_case_as_not_observed_when_candidates_are_missing_and_
     assert result["effective_access_confirmed"] is False
 
 
+def test_ignores_create_subdirectory_only_ace_for_missing_executable_candidate(
+    monkeypatch,
+):
+    def fake_collect(paths):
+        results = safe_vgc_acls(paths)
+        results["C:\\"] = acl_result(
+            "C:\\",
+            item_type="directory",
+            rights_value=0x00000004,
+            identity="NT AUTHORITY\\Authenticated Users",
+            identity_sid="S-1-5-11",
+        )
+        return results
+
+    monkeypatch.setattr(inspector, "get_paths_permissions", fake_collect)
+
+    result = inspector.inspect_unquoted_service_paths([vgc_service()])[0]
+    first_candidate = result["candidates"][0]
+
+    assert result["status"] == "exploitability_not_observed"
+    assert first_candidate["status"] == "exploitability_not_observed"
+    ignored = first_candidate["parent_directory_analysis"][
+        "ignored_non_file_creation_aces"
+    ]
+    assert ignored[0]["identity_sid"] == "S-1-5-11"
+    assert ignored[0]["rights_value"] == 0x00000004
+    assert ignored[0]["rights_labels"] == [
+        "FILE_ADD_SUBDIRECTORY (criar subdiretórios)"
+    ]
+    assert result["exploitability_confirmed"] is False
+
+
 def test_marks_existing_candidate_with_non_privileged_file_write_as_potential(
     monkeypatch,
 ):

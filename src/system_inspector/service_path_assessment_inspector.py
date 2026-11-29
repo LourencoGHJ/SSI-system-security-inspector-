@@ -4,7 +4,10 @@ import ntpath
 import re
 from typing import Any
 
-from system_inspector.permission_analyzer import analyze_filesystem_acl
+from system_inspector.permission_analyzer import (
+    analyze_directory_acl_for_file_creation,
+    analyze_filesystem_acl,
+)
 from system_inspector.permissions_inspector import get_paths_permissions
 
 _EXECUTABLE_PATTERN = re.compile(
@@ -168,7 +171,7 @@ def _nearest_existing_directory(
                 "reason": "The filesystem object type is unknown.",
             }
 
-        analysis = analyze_filesystem_acl(acl_data, object_type="directory")
+        analysis = analyze_directory_acl_for_file_creation(acl_data)
         return {
             "status": "success",
             "nearest_existing_directory": ancestor,
@@ -232,8 +235,9 @@ def _assess_candidate(
     if "potential" in {file_state, parent_state}:
         status = "exploitability_potential"
         reason = (
-            "A non-privileged write-related ACE was observed on the candidate "
-            "executable or its nearest existing parent directory."
+            "A non-privileged ACE with file-creation or directory-security rights was "
+            "observed on the candidate executable or its nearest existing "
+            "parent directory."
         )
     elif file_state == "inconclusive" or parent_state == "inconclusive":
         status = "inconclusive"
