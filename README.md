@@ -26,11 +26,9 @@ Findings are evidence for review, not proof of exploitability. A wildcard listen
 
 Open PowerShell in the project directory:
 
-\`\`\`powershell
-py -3.13 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
-\`\`\`
+    py -3.13 -m venv .venv
+    ./.venv/Scripts/python.exe -m pip install --upgrade pip
+    ./.venv/Scripts/python.exe -m pip install -e ".[dev]"
 
 The editable install exposes the ssi command and includes the dashboard assets.
 
@@ -38,21 +36,15 @@ The editable install exposes the ssi command and includes the dashboard assets.
 
 ### Generate a JSON report
 
-\`\`\`powershell
-ssi scan
-\`\`\`
+    ssi scan
 
 The default output is reports/security-report.json. To choose another location:
 
-\`\`\`powershell
-ssi scan --output reports\host-review.json
-\`\`\`
+    ssi scan --output reports/host-review.json
 
 ### Start the local dashboard
 
-\`\`\`powershell
-ssi dashboard --port 8765 --interval 60
-\`\`\`
+    ssi dashboard --port 8765 --interval 60
 
 Open http://127.0.0.1:8765.
 
@@ -68,10 +60,8 @@ The server binds exclusively to loopback (127.0.0.1 or localhost). It does not e
 
 ### Run without the installed command
 
-\`\`\`powershell
-$env:PYTHONPATH = "src"
-python -m system_inspector dashboard --port 8765 --interval 60
-\`\`\`
+    $env:PYTHONPATH = "src"
+    python -m system_inspector dashboard --port 8765 --interval 60
 
 ## Report sections
 
@@ -111,11 +101,9 @@ The dashboard displays the latest completed inspection and its metadata. It does
 
 ## Tests
 
-Install the development dependencies (included in .[dev]) and run:
+Install the development dependencies (included in the .[dev] extra) and run:
 
-\`\`\`powershell
-python -m pytest -v
-\`\`\`
+    python -m pytest -v
 
 GitHub Actions runs the test suite on Windows and Ubuntu with Python 3.13.
 
