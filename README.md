@@ -1,6 +1,6 @@
 # System Security Inspector (SSI)
 
-SSI is a local, read-only Windows security inspection tool written in Python. It collects host evidence, applies a small set of explicit checks, and produces a JSON report or a local web dashboard.
+SSI is a local, read-only system security inspection tool written in Python. It collects fresh host evidence, applies explicit checks supported by the current operating system, and produces a JSON report or a local web dashboard. Process and network inventory are cross-platform; Windows service, Windows Firewall and NTFS ACL checks are Windows-only.
 
 The dashboard is an overview of completed inspections. It is not a packet capture tool, a firewall event monitor, or an endpoint detection platform.
 
@@ -18,6 +18,12 @@ Findings are evidence for review, not proof of exploitability. A wildcard listen
 The report also inventories UDP-bound endpoints separately from TCP listeners. UDP does not have a TCP-like LISTEN state, and a bound UDP socket is not proof that the process accepts remote datagrams or is reachable.
 
 On Windows, SSI records the firewall profiles, active network categories and enabled inbound Allow rules from the ActiveStore. This is configuration evidence only: SSI does not claim that a particular port is reachable or blocked until all applicable rule conditions and network paths have been evaluated.
+
+## Platform support
+
+On Linux, SSI still collects the local hostname/OS, visible processes, TCP listeners and UDP-bound endpoints, and runs SSI-001 against the current socket inventory. Windows services, SSI-002, SSI-003, SSI-004, NTFS ACL collection and Windows Defender Firewall are explicitly marked unsupported; they are not populated with data from another machine or a previous report. On Windows 10/11, the Windows-specific collectors run against the local host.
+
+Each host must run its own SSI dashboard locally. The dashboard binds to loopback (127.0.0.1) and does not provide remote scanning of another computer. Collection completeness depends on the current user's permissions; inaccessible items or sources are reported as skipped, partial, errors or inconclusive rather than being presented as a complete inventory.
 
 ## Requirements
 
@@ -53,6 +59,8 @@ The default output is reports/security-report.json. To choose another location:
 Open http://127.0.0.1:8765.
 
 - The browser refreshes dashboard state every 3 seconds.
+- Every dashboard process starts with an empty in-memory report state and shows the loading panel until its first successful local inspection completes.
+- The dashboard calls the live collector directly; it does not read or reuse reports/security-report.json or another saved scan. The CLI ssi scan command is separate and writes a JSON report only when explicitly invoked.
 - A full system inspection starts at launch. After each scan completes, the next automatic scan is scheduled after the configured wait (60 seconds by default); scan duration is additional.
 - The Run scan button requests an immediate inspection.
 - Only one inspection can be queued or running at a time. Duplicate manual requests are rejected.

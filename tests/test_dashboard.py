@@ -132,6 +132,73 @@ def wait_until(predicate, timeout=3.0):
         time.sleep(0.01)
     return bool(predicate())
 
+def test_dashboard_starts_empty_and_collects_a_new_snapshot_each_time(monkeypatch):
+    from system_inspector import dashboard
+
+    hostnames = iter(["first-machine", "second-machine"])
+    calls = []
+
+    def fresh_local_collection():
+        hostname = next(hostnames)
+        calls.append(hostname)
+        report = sample_report()
+        report["system"]["hostname"] = hostname
+        return report
+
+    monkeypatch.setattr(dashboard, "collect_report", fresh_local_collection)
+
+    for expected_hostname in ("first-machine", "second-machine"):
+        state = DashboardState()
+        initial = state.public_state()
+        assert initial["scan_status"] == "starting"
+        assert initial["scan_version"] == 0
+        assert initial["summary"] == {}
+        assert state.report() is None
+
+        state.start()
+        try:
+            assert wait_until(lambda: state.public_state()["scan_version"] == 1)
+            assert state.report()["system"]["hostname"] == expected_hostname
+        finally:
+            state.stop()
+
+    assert calls == ["first-machine", "second-machine"]
+
+
+def test_dashboard_report_endpoint_has_no_previous_report_before_first_scan():
+    state = DashboardState(interval_seconds=60, scanner=sample_report)
+    server = create_dashboard_server("127.0.0.1", 0, state)
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    base_url = f"http://127.0.0.1:{server.server_port}"
+
+    try:
+        status = json.loads(urlopen(f"{base_url}/api/state").read())
+        assert status["scan_status"] == "starting"
+        assert status["scan_version"] == 0
+
+        with pytest.raises(HTTPError) as error:
+            urlopen(f"{base_url}/api/report")
+        assert error.value.code == 503
+
+        page_response = urlopen(base_url)
+        page = page_response.read().decode("utf-8")
+        assert page_response.headers["Cache-Control"] == "no-store"
+        assert 'id="loadingState"' in page
+        assert 'id="dashboardContent" hidden' in page
+        assert "Nenhum relatório anterior é carregado" in page
+
+        state.start()
+        assert wait_until(lambda: state.public_state()["scan_version"] == 1)
+        report = json.loads(urlopen(f"{base_url}/api/report").read())
+        assert report["system"]["hostname"] == "test-host"
+    finally:
+        state.stop()
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=2)
+
+
 
 def test_build_dashboard_summary_counts_system_evidence():
     summary = build_dashboard_summary(sample_report())
@@ -314,6 +381,9 @@ def test_dashboard_server_exposes_local_health_state_report_and_assets():
         assert 'id="servicePathAssessments"' in page
         assert "function renderServicePathAssessments" in app
         assert "ignored_non_file_creation_aces" in app
+        assert 'id="loadingHeadline"' in page
+        assert "Nenhum relatório guardado será reutilizado" in app
+        assert 'unsupported: "Não suportado"' in app
         assert '"Parcial"' in app
         assert "Recolha incompleta" in app
     finally:
