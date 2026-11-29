@@ -71,9 +71,10 @@ function renderScanState(state) {
   const collection = (state.summary || {}).collection || {};
   const errors = Number(collection.errors || 0);
   const skipped = Number(collection.skipped || 0);
-  if (status === "ready" && errors + skipped > 0) {
+  const partial = Number(collection.partial || 0);
+  if (status === "ready" && errors + skipped + partial > 0) {
     elements.scanDescription.textContent =
-      `Inspeção concluída com recolha parcial: ${errors} fonte(s) em erro e ${skipped} ignorada(s). Consulta o estado das fontes.`;
+      `Recolha incompleta: ${partial} inventário(s) parcial(is), ${errors} fonte(s) em erro e ${skipped} ignorada(s). Consulta o estado das fontes.`;
   } else {
     elements.scanDescription.textContent = description;
   }
@@ -179,7 +180,8 @@ function renderCollectionStatus(statuses, summary) {
     const row = document.createElement("tr");
     const status = String(result?.status || "unknown").toLowerCase();
     addCell(row, componentNames[name] || name);
-    addCell(row, stateNames[status] || status);
+    const stateLabel = result?.partial === true ? "Parcial" : stateNames[status] || status;
+    addCell(row, stateLabel);
     const detail = result?.message || result?.reason ||
       (errorStates.has(status) ? result?.error_type || "Verificar recolha." : "—");
     addCell(row, detail || "—");
@@ -189,7 +191,7 @@ function renderCollectionStatus(statuses, summary) {
   const totals = summary || {};
   setText(
     "collectionSummary",
-    `${totals.successful || 0}/${totals.total || entries.length} concluídas · ${totals.errors || 0} erros · ${totals.skipped || 0} ignoradas`,
+    `${totals.successful || 0} completas · ${totals.partial || 0} parciais · ${totals.errors || 0} erros · ${totals.skipped || 0} ignoradas · ${totals.unsupported || 0} não suportadas`,
   );
 }
 
