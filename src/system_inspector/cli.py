@@ -69,7 +69,14 @@ def main(argv: list[str] | None = None) -> int:
             1 for value in statuses.values()
             if isinstance(value, dict) and value.get("status") == "skipped"
         )
-        print(f"Collection status: {errors} errors, {skipped} skipped")
+        partial = sum(
+            1 for value in statuses.values()
+            if isinstance(value, dict) and value.get("partial") is True
+        )
+        print(
+            f"Collection status: {errors} errors, {skipped} skipped, "
+            f"{partial} partial"
+        )
         print(f"Report: {args.output.resolve()}")
         return 0
 
