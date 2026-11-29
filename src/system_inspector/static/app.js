@@ -67,7 +67,15 @@ function renderScanState(state) {
   elements.statusPill.textContent = pill;
   elements.statusPill.className = `status-pill ${className}`;
   elements.scanHeadline.textContent = headline;
-  elements.scanDescription.textContent = description;
+  const collection = (state.summary || {}).collection || {};
+  const errors = Number(collection.errors || 0);
+  const skipped = Number(collection.skipped || 0);
+  if (status === "ready" && errors + skipped > 0) {
+    elements.scanDescription.textContent =
+      `Inspeção concluída com recolha parcial: ${errors} fonte(s) em erro e ${skipped} ignorada(s). Consulta o estado das fontes.`;
+  } else {
+    elements.scanDescription.textContent = description;
+  }
   elements.lastScan.textContent = formatDate(state.last_success_at);
   elements.scanDuration.textContent = formatDuration(state.scan_duration_ms);
   elements.nextScan.textContent = formatDate(state.next_scan_at);
@@ -133,6 +141,51 @@ function renderPermissionSummary(prefix, summary) {
   setText(
     prefix === "dir" ? "dirUnresolved" : "fileUnresolved",
     summary.inconclusive || 0,
+  );
+}
+
+function renderCollectionStatus(statuses, summary) {
+  const body = document.getElementById("collectionStatusTable");
+  body.replaceChildren();
+  const entries = Object.entries(statuses || {});
+  if (!entries.length) {
+    addEmptyRow(body, "O relatório não contém estado por fonte.", 3);
+    setText("collectionSummary", "Estado indisponível");
+    return;
+  }
+
+  const componentNames = {
+    system: "Informação do sistema",
+    processes: "Processos",
+    listening_ports: "Portas TCP",
+    services: "Serviços Windows",
+    service_directory_permissions: "ACL das pastas",
+    service_file_permissions: "ACL dos executáveis",
+    ssi_001_detection: "Deteção SSI-001",
+    ssi_002_detection: "Deteção SSI-002",
+  };
+  const stateNames = {
+    success: "Concluído",
+    error: "Erro",
+    skipped: "Ignorado",
+    unsupported: "Não suportado",
+  };
+  const errorStates = new Set(["error", "skipped"]);
+  for (const [name, result] of entries) {
+    const row = document.createElement("tr");
+    const status = String(result?.status || "unknown").toLowerCase();
+    addCell(row, componentNames[name] || name);
+    addCell(row, stateNames[status] || status);
+    const detail = result?.message || result?.reason ||
+      (errorStates.has(status) ? result?.error_type || "Verificar recolha." : "—");
+    addCell(row, detail || "—");
+    body.appendChild(row);
+  }
+
+  const totals = summary || {};
+  setText(
+    "collectionSummary",
+    `${totals.successful || 0}/${totals.total || entries.length} concluídas · ${totals.errors || 0} erros · ${totals.skipped || 0} ignoradas`,
   );
 }
 
@@ -267,7 +320,7 @@ function renderAclChecks(directories, files) {
     checks.push({ ...item, object_type: "Ficheiro", object_path: item.executable_path });
   }
   if (checks.length === 0) {
-    addEmptyRow(body, "Não existem resultados ACL nesta plataforma.", 7);
+    addEmptyRow(body, "Não existem resultados ACL nesta plataforma.", 8);
     return;
   }
 
@@ -281,6 +334,7 @@ function renderAclChecks(directories, files) {
     addCell(row, Array.isArray(analysis.potential_write_aces) ? analysis.potential_write_aces.length : 0);
     addCell(row, Array.isArray(analysis.privileged_write_aces) ? analysis.privileged_write_aces.length : 0);
     addCell(row, Array.isArray(analysis.deny_write_aces) ? analysis.deny_write_aces.length : 0);
+    addCell(row, Array.isArray(analysis.unresolved_write_aces) ? analysis.unresolved_write_aces.length : 0);
     body.appendChild(row);
   }
 }
@@ -296,6 +350,10 @@ function renderSystem(system, generatedAt) {
 
 function renderReport(report) {
   renderSummary(window.ssiSummary || {});
+  renderCollectionStatus(
+    report.collection_status || {},
+    (window.ssiSummary || {}).collection || {},
+  );
   renderFindings(report.security_findings || []);
   renderListeners(report.listening_ports || []);
   renderServices(report.services || []);
