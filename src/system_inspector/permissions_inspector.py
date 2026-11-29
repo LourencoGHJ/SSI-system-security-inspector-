@@ -6,7 +6,6 @@ import shutil
 import subprocess
 from typing import Any
 
-
 _MAX_PATHS_PER_BATCH = 64
 _MAX_BATCH_PAYLOAD_CHARS = 16_000
 _BATCH_TIMEOUT_SECONDS = 45
@@ -66,7 +65,7 @@ ConvertTo-Json -InputObject $results -Depth 6 -Compress
 """
 
 
-def _error_result(path: str, message: str) -> dict[str, typing.Any]:
+def _error_result(path: str, message: str) -> dict[str, Any]:
     return {"path": path, "status": "error", "error": message}
 
 
