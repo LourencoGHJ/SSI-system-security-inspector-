@@ -129,3 +129,19 @@ def test_process_name_handles_inaccessible_process(monkeypatch):
     monkeypatch.setattr(psutil, "Process", inaccessible_process)
 
     assert _get_process_name(123) == "Unknown"
+
+
+
+def test_process_inspector_skips_zombie_processes(monkeypatch):
+    class ZombieProcess:
+        @property
+        def info(self):
+            raise psutil.ZombieProcess(pid=456)
+
+    monkeypatch.setattr(
+        psutil,
+        "process_iter",
+        lambda attrs: [ZombieProcess()],
+    )
+
+    assert get_running_processes() == []
