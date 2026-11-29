@@ -2,9 +2,10 @@
 
 import json
 import platform
-from datetime import datetime, timezone
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from system_inspector import network_inspector
 from system_inspector import process_inspector
@@ -207,7 +208,7 @@ def collect_report() -> dict[str, Any]:
 
     return {
         "schema_version": 1,
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "platform_support": platform_support,
         "collection_status": collection_status,
         "system": system,
