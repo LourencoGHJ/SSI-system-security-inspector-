@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from system_inspector import (
+    firewall_inspector,
     network_inspector,
     process_inspector,
     security_analyzer,
@@ -158,12 +159,34 @@ def collect_report() -> dict[str, Any]:
         [],
         collection_status,
     )
+    udp_endpoints = _collect_component(
+        "udp_endpoints",
+        network_inspector.get_udp_endpoints,
+        [],
+        collection_status,
+    )
+
+    firewall: dict[str, Any] = {
+        "profiles": [],
+        "network_profiles": [],
+        "inbound_allow_rules": [],
+        "rule_correlation": {
+            "status": "unavailable",
+            "message": "Windows Firewall evidence has not been collected.",
+        },
+    }
 
     services: list[dict[str, Any]] = []
     directory_permissions: list[dict[str, Any]] = []
     file_permissions: list[dict[str, Any]] = []
 
     if is_windows:
+        firewall = _collect_component(
+            "firewall",
+            firewall_inspector.get_firewall_snapshot,
+            firewall,
+            collection_status,
+        )
         services = _collect_inventory_component(
             "services",
             service_inspector.collect_windows_services,
@@ -210,6 +233,11 @@ def collect_report() -> dict[str, Any]:
                 collection_status,
             )
     else:
+        _mark_unsupported(
+            "firewall",
+            "Windows Firewall inspection is only available on Windows.",
+            collection_status,
+        )
         _mark_unsupported(
             "services",
             "Windows service inspection is only available on Windows.",
@@ -285,16 +313,22 @@ def collect_report() -> dict[str, Any]:
             "supported": is_windows,
             "reason": None if is_windows else "Windows ACL inspection is required.",
         },
+        "windows_firewall_inspection": {
+            "supported": is_windows,
+            "reason": None if is_windows else "Windows Firewall inspection is required.",
+        },
     }
 
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "generated_at": datetime.now(UTC).isoformat(),
         "platform_support": platform_support,
         "collection_status": collection_status,
         "system": system,
         "processes": processes,
         "listening_ports": listening_ports,
+        "udp_endpoints": udp_endpoints,
+        "firewall": firewall,
         "services": services,
         "service_directory_permissions": directory_permissions,
         "service_file_permissions": file_permissions,
