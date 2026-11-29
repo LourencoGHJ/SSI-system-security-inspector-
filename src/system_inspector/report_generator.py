@@ -4,7 +4,7 @@ import json
 import platform
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from system_inspector import network_inspector
 from system_inspector import process_inspector
@@ -15,30 +15,169 @@ from system_inspector import service_permissions_inspector
 from system_inspector import system_info
 
 
-def collect_report() -> dict[str, Any]:
-    """Collect a read-only snapshot and return it without writing to disk."""
-    is_windows = platform.system() == "Windows"
+def _collect_component(
+    name: str,
+    collector: Callable[[], Any],
+    fallback: Any,
+    status: dict[str, dict[str, str]],
+) -> Any:
+    """Collect one source without aborting the rest of the inspection."""
+    try:
+        result = collector()
+    except Exception as error:
+        status[name] = {
+            "status": "error",
+            "error_type": type(error).__name__,
+            "message": str(error),
+        }
+        return fallback
 
-    listening_ports = network_inspector.get_listening_ports()
-    processes = process_inspector.get_running_processes()
-    services = service_inspector.get_windows_services() if is_windows else []
+    status[name] = {"status": "success"}
+    return result
+
+
+def _mark_unsupported(
+    name: str,
+    reason: str,
+    status: dict[str, dict[str, str]],
+) -> None:
+    status[name] = {"status": "unsupported", "reason": reason}
+
+
+def _mark_skipped(
+    name: str,
+    reason: str,
+    status: dict[str, dict[str, str]],
+) -> None:
+    status[name] = {"status": "skipped", "reason": reason}
+
+
+def collect_report() -> dict[str, Any]:
+    """Collect a read-only snapshot and return it without writing to disk.
+
+    Collection errors are recorded per component so one unavailable source
+    does not silently turn the entire snapshot into an empty or failed report.
+    """
+    is_windows = platform.system() == "Windows"
+    collection_status: dict[str, dict[str, str]] = {}
+
+    system = _collect_component(
+        "system",
+        system_info.get_system_info,
+        {
+            "hostname": "Unknown",
+            "operating_system": platform.system() or "Unknown",
+            "os_release": "Unknown",
+            "architecture": "Unknown",
+            "python_version": "Unknown",
+        },
+        collection_status,
+    )
+    processes = _collect_component(
+        "processes",
+        process_inspector.get_running_processes,
+        [],
+        collection_status,
+    )
+    listening_ports = _collect_component(
+        "listening_ports",
+        network_inspector.get_listening_ports,
+        [],
+        collection_status,
+    )
+
+    services: list[dict[str, Any]] = []
+    directory_permissions: list[dict[str, Any]] = []
+    file_permissions: list[dict[str, Any]] = []
 
     if is_windows:
-        directory_permissions = (
-            service_permissions_inspector.inspect_service_permissions(services)
+        services = _collect_component(
+            "services",
+            service_inspector.get_windows_services,
+            [],
+            collection_status,
         )
-        file_permissions = (
-            service_file_permissions_inspector.inspect_service_file_permissions(
-                services
+
+        if collection_status["services"]["status"] == "success":
+            directory_permissions = _collect_component(
+                "service_directory_permissions",
+                lambda: service_permissions_inspector.inspect_service_permissions(
+                    services
+                ),
+                [],
+                collection_status,
             )
-        )
-        service_findings = security_analyzer.analyze_unquoted_service_paths(
-            services
-        )
+            file_permissions = _collect_component(
+                "service_file_permissions",
+                lambda: service_file_permissions_inspector.inspect_service_file_permissions(
+                    services
+                ),
+                [],
+                collection_status,
+            )
+        else:
+            reason = "Skipped because Windows service enumeration failed."
+            _mark_skipped(
+                "service_directory_permissions",
+                reason,
+                collection_status,
+            )
+            _mark_skipped(
+                "service_file_permissions",
+                reason,
+                collection_status,
+            )
     else:
-        directory_permissions = []
-        file_permissions = []
-        service_findings = []
+        _mark_unsupported(
+            "services",
+            "Windows service inspection is only available on Windows.",
+            collection_status,
+        )
+        _mark_unsupported(
+            "service_directory_permissions",
+            "Windows filesystem ACL inspection is only available on Windows.",
+            collection_status,
+        )
+        _mark_unsupported(
+            "service_file_permissions",
+            "Windows filesystem ACL inspection is only available on Windows.",
+            collection_status,
+        )
+
+    findings: list[dict[str, Any]] = []
+    if collection_status["listening_ports"]["status"] == "success":
+        port_findings = _collect_component(
+            "ssi_001_detection",
+            lambda: security_analyzer.analyze_listening_ports(listening_ports),
+            [],
+            collection_status,
+        )
+        findings.extend(port_findings)
+    else:
+        _mark_skipped(
+            "ssi_001_detection",
+            "Skipped because listening-port collection failed.",
+            collection_status,
+        )
+
+    if is_windows and collection_status.get("services", {}).get("status") == "success":
+        service_findings = _collect_component(
+            "ssi_002_detection",
+            lambda: security_analyzer.analyze_unquoted_service_paths(services),
+            [],
+            collection_status,
+        )
+        findings.extend(service_findings)
+    else:
+        _mark_unsupported(
+            "ssi_002_detection",
+            "Windows service-path analysis is not available on this platform.",
+            collection_status,
+        ) if not is_windows else _mark_skipped(
+            "ssi_002_detection",
+            "Skipped because Windows service enumeration failed.",
+            collection_status,
+        )
 
     platform_support = {
         "windows_services": {
@@ -60,18 +199,17 @@ def collect_report() -> dict[str, Any]:
     }
 
     return {
+        "schema_version": 1,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "platform_support": platform_support,
-        "system": system_info.get_system_info(),
+        "collection_status": collection_status,
+        "system": system,
         "processes": processes,
         "listening_ports": listening_ports,
         "services": services,
         "service_directory_permissions": directory_permissions,
         "service_file_permissions": file_permissions,
-        "security_findings": (
-            security_analyzer.analyze_listening_ports(listening_ports)
-            + service_findings
-        ),
+        "security_findings": findings,
     }
 
 
