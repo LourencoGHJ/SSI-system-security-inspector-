@@ -206,11 +206,11 @@ function renderServices(services) {
 function renderProcesses(processes) {
   const body = document.getElementById("processesTable");
   body.replaceChildren();
+  setText("processCount", Array.isArray(processes) ? processes.length : 0);
   if (!Array.isArray(processes) || processes.length === 0) {
     addEmptyRow(body, "Não foram recolhidos processos nesta inspeção.", 3);
     return;
   }
-  setText("processCount", processes.length);
   for (const process of processes.slice(0, 100)) {
     const row = document.createElement("tr");
     addCell(row, process.pid);
