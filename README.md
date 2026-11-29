@@ -93,7 +93,9 @@ SSI does not currently:
 
 ### Service executable paths
 
-The path parser is deliberately conservative. Ambiguous, relative, environment-variable and malformed paths are not treated as verified executable paths. SSI-002 uses a heuristic for malformed quotation marks; it is not a complete Windows command-line parser.
+The path parser is deliberately conservative. Ambiguous, relative, environment-variable and malformed paths are not treated as verified executable paths. Only local drive-rooted executable paths are accepted; UNC and Windows device-namespace paths are rejected. The ACL collector also checks the drive type and refuses mapped network drives before calling Get-Acl. Network paths therefore remain uninspected/inconclusive rather than causing SSI to contact a remote SMB share during a local scan.
+
+SSI-002 uses a heuristic for malformed quotation marks; it is not a complete Windows command-line parser.
 
 ### Network inspection
 
@@ -118,5 +120,5 @@ GitHub Actions runs the test suite on Windows and Ubuntu with Python 3.13.
 - The dashboard is local-only and has no external JavaScript, CSS or font dependencies.
 - JSON reports may contain hostnames, usernames, process names and filesystem paths. Keep generated reports private.
 - Access-denied and ambiguous evidence should remain inconclusive rather than being converted into a positive or negative security claim.
-- A failed collector is marked explicitly in `collection_status`; an empty fallback list must not be interpreted as proof that no objects exist.
+- A failed collector is marked explicitly in collection_status; an empty fallback list must not be interpreted as proof that no objects exist.
 - ACL collection uses bounded PowerShell batches. A per-object access error remains attached to that object and does not invalidate other successful results in the same batch.
