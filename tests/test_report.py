@@ -69,8 +69,10 @@ def test_generate_report_contains_expected_sections(monkeypatch, tmp_path):
     report = report_generator.generate_report(output_path)
 
     assert set(report) == {
+        "schema_version",
         "generated_at",
         "platform_support",
+        "collection_status",
         "system",
         "processes",
         "listening_ports",
@@ -79,6 +81,9 @@ def test_generate_report_contains_expected_sections(monkeypatch, tmp_path):
         "service_file_permissions",
         "security_findings",
     }
+    assert report["schema_version"] == 1
+    assert report["collection_status"]["system"]["status"] == "success"
+    assert report["collection_status"]["listening_ports"]["status"] == "success"
     assert report["system"]["hostname"] == "test-pc"
     assert len(report["processes"]) == 1
     assert len(report["listening_ports"]) == 1
@@ -278,3 +283,56 @@ def test_collect_report_returns_snapshot_without_writing_files(
     assert report["system"]["hostname"] == "test-pc"
     assert report["services"]
     assert not list(tmp_path.iterdir())
+
+
+
+def test_collect_report_preserves_partial_results_and_records_source_errors(
+    monkeypatch,
+):
+    mock_system_data(monkeypatch)
+
+    def fail_network_collection():
+        raise PermissionError("Network table access denied.")
+
+    def fail_service_enumeration():
+        raise RuntimeError("Service Control Manager unavailable.")
+
+    monkeypatch.setattr(
+        report_generator.network_inspector,
+        "get_listening_ports",
+        fail_network_collection,
+    )
+    monkeypatch.setattr(
+        report_generator.service_inspector,
+        "get_windows_services",
+        fail_service_enumeration,
+    )
+
+    report = report_generator.collect_report()
+
+    assert report["processes"][0]["name"] == "example.exe"
+    assert report["listening_ports"] == []
+    assert report["services"] == []
+    assert report["collection_status"]["processes"]["status"] == "success"
+    assert report["collection_status"]["listening_ports"]["status"] == "error"
+    assert report["collection_status"]["listening_ports"]["error_type"] == "PermissionError"
+    assert report["collection_status"]["services"]["status"] == "error"
+    assert report["collection_status"]["service_directory_permissions"]["status"] == "skipped"
+    assert report["collection_status"]["service_file_permissions"]["status"] == "skipped"
+    assert report["collection_status"]["ssi_001_detection"]["status"] == "skipped"
+    assert report["collection_status"]["ssi_002_detection"]["status"] == "skipped"
+    assert report["security_findings"] == []
+
+
+def test_collect_report_marks_unsupported_windows_components_on_linux(
+    monkeypatch,
+):
+    mock_system_data(monkeypatch)
+    monkeypatch.setattr(report_generator.platform, "system", lambda: "Linux")
+
+    report = report_generator.collect_report()
+
+    assert report["collection_status"]["services"]["status"] == "unsupported"
+    assert report["collection_status"]["service_directory_permissions"]["status"] == "unsupported"
+    assert report["collection_status"]["service_file_permissions"]["status"] == "unsupported"
+    assert report["collection_status"]["ssi_002_detection"]["status"] == "unsupported"
