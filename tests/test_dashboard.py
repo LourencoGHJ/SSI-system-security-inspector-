@@ -1,0 +1,246 @@
+import json
+import threading
+import time
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+import pytest
+
+from system_inspector.dashboard import (
+    DashboardState,
+    build_dashboard_summary,
+    create_dashboard_server,
+)
+
+
+def sample_report():
+    return {
+        "generated_at": "2026-11-29T12:00:00+00:00",
+        "system": {
+            "hostname": "test-host",
+            "operating_system": "Windows",
+            "os_release": "11",
+            "architecture": "AMD64",
+            "python_version": "3.13.0",
+        },
+        "processes": [{"pid": 10}, {"pid": 11}],
+        "listening_ports": [
+            {
+                "address": "0.0.0.0",
+                "port": 8080,
+                "pid": 10,
+                "process_name": "example.exe",
+            },
+            {
+                "address": "127.0.0.1",
+                "port": 9000,
+                "pid": 11,
+                "process_name": "local.exe",
+            },
+        ],
+        "services": [
+            {"name": "RunningService", "status": "running"},
+            {"name": "StoppedService", "status": "stopped"},
+        ],
+        "security_findings": [
+            {"rule_id": "SSI-001", "severity": "low"},
+            {"rule_id": "SSI-002", "severity": "medium"},
+        ],
+        "service_directory_permissions": [
+            {
+                "status": "success",
+                "analysis": {
+                    "potential_write_aces": [{}],
+                    "privileged_write_aces": [],
+                    "deny_write_aces": [],
+                },
+            }
+        ],
+        "service_file_permissions": [
+            {
+                "status": "inconclusive",
+                "analysis": None,
+            }
+        ],
+    }
+
+
+def wait_until(predicate, timeout=3.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.01)
+    return bool(predicate())
+
+
+def test_build_dashboard_summary_counts_system_evidence():
+    summary = build_dashboard_summary(sample_report())
+
+    assert summary["hostname"] == "test-host"
+    assert summary["platform"] == "Windows"
+    assert summary["processes_total"] == 2
+    assert summary["listening_ports_total"] == 2
+    assert summary["wildcard_listeners"] == 1
+    assert summary["services_total"] == 2
+    assert summary["services_running"] == 1
+    assert summary["findings_total"] == 2
+    assert summary["findings_by_severity"] == {"low": 1, "medium": 1}
+    assert summary["directory_acl"]["potential_write_aces"] == 1
+    assert summary["file_acl"]["inconclusive"] == 1
+
+
+def test_dashboard_state_runs_initial_and_requested_scans():
+    calls = []
+
+    def scanner():
+        calls.append(len(calls) + 1)
+        return sample_report()
+
+    state = DashboardState(interval_seconds=60, scanner=scanner)
+    state.start()
+    try:
+        assert wait_until(lambda: state.public_state()["scan_version"] == 1)
+        assert state.public_state()["scan_status"] == "ready"
+        assert state.request_scan() is True
+        assert wait_until(lambda: state.public_state()["scan_version"] == 2)
+        assert calls == [1, 2]
+    finally:
+        state.stop()
+
+
+def test_dashboard_state_prevents_overlapping_scans():
+    scan_started = threading.Event()
+    release_scan = threading.Event()
+
+    def scanner():
+        scan_started.set()
+        release_scan.wait(timeout=2)
+        return sample_report()
+
+    state = DashboardState(interval_seconds=60, scanner=scanner)
+    state.start()
+    try:
+        assert scan_started.wait(timeout=2)
+        assert state.request_scan() is False
+        assert state.public_state()["scan_status"] == "running"
+    finally:
+        release_scan.set()
+        state.stop()
+
+
+def test_dashboard_state_preserves_last_good_report_after_failure():
+    calls = []
+
+    def scanner():
+        calls.append(True)
+        if len(calls) == 1:
+            return sample_report()
+        raise RuntimeError("Simulated collection failure.")
+
+    state = DashboardState(interval_seconds=60, scanner=scanner)
+    state.start()
+    try:
+        assert wait_until(lambda: state.public_state()["scan_version"] == 1)
+        assert state.request_scan() is True
+        assert wait_until(lambda: state.public_state()["scan_status"] == "error")
+        assert state.public_state()["scan_version"] == 1
+        assert state.report()["system"]["hostname"] == "test-host"
+        assert state.public_state()["last_error"] == "Simulated collection failure."
+    finally:
+        state.stop()
+
+
+def test_dashboard_server_exposes_local_health_state_report_and_assets():
+    state = DashboardState(interval_seconds=60, scanner=sample_report)
+    server = create_dashboard_server("127.0.0.1", 0, state)
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    state.start()
+    base_url = f"http://127.0.0.1:{server.server_port}"
+
+    try:
+        health = json.loads(urlopen(f"{base_url}/healthz").read())
+        assert health["ok"] is True
+
+        assert wait_until(lambda: state.public_state()["scan_version"] == 1)
+
+        status = json.loads(urlopen(f"{base_url}/api/state").read())
+        assert status["scan_status"] == "ready"
+        assert status["summary"]["listening_ports_total"] == 2
+        assert "report" not in status
+
+        report = json.loads(urlopen(f"{base_url}/api/report").read())
+        assert report["system"]["hostname"] == "test-host"
+
+        page = urlopen(base_url).read().decode("utf-8")
+        app = urlopen(f"{base_url}/assets/app.js").read().decode("utf-8")
+        assert "System Security Inspector" in page
+        assert "POLL_INTERVAL_MS = 3000" in app
+    finally:
+        state.stop()
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=2)
+
+
+def test_dashboard_server_accepts_local_scan_request():
+    state = DashboardState(interval_seconds=60, scanner=sample_report)
+    server = create_dashboard_server("127.0.0.1", 0, state)
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    state.start()
+    base_url = f"http://127.0.0.1:{server.server_port}"
+
+    try:
+        assert wait_until(lambda: state.public_state()["scan_version"] == 1)
+        request = Request(
+            f"{base_url}/api/scan",
+            data=b"",
+            method="POST",
+            headers={"Origin": base_url},
+        )
+        with urlopen(request) as response:
+            payload = json.loads(response.read())
+            assert response.status == 202
+            assert payload["accepted"] is True
+        assert wait_until(lambda: state.public_state()["scan_version"] == 2)
+    finally:
+        state.stop()
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=2)
+
+
+def test_dashboard_rejects_cross_origin_scan_request():
+    state = DashboardState(interval_seconds=60, scanner=sample_report)
+    server = create_dashboard_server("127.0.0.1", 0, state)
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    base_url = f"http://127.0.0.1:{server.server_port}"
+
+    try:
+        request = Request(
+            f"{base_url}/api/scan",
+            data=b"",
+            method="POST",
+            headers={"Origin": "http://example.invalid"},
+        )
+        with pytest.raises(HTTPError) as error:
+            urlopen(request)
+        assert error.value.code == 403
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=2)
+
+
+def test_dashboard_server_refuses_non_loopback_bind():
+    state = DashboardState(interval_seconds=60, scanner=sample_report)
+    with pytest.raises(ValueError, match="loopback"):
+        create_dashboard_server("0.0.0.0", 0, state)
+
+
+def test_dashboard_requires_safe_scan_interval():
+    with pytest.raises(ValueError, match="at least 15"):
+        DashboardState(interval_seconds=1, scanner=sample_report)
