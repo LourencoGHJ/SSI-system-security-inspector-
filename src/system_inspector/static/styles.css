@@ -475,3 +475,99 @@ tbody tr:hover { background: #1b2530; }
 table { font-variant-numeric: tabular-nums; }
 
 .collection-status-note { color: var(--muted); }
+
+
+/* SSI-002 candidate-path evidence. */
+.path-assessment-list { display: grid; gap: 12px; }
+.path-service-card {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.path-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.path-service-title, .path-candidate-title { overflow-wrap: anywhere; }
+.path-binary, .path-assessment-reason, .path-candidate-facts {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.path-binary {
+  color: var(--text);
+  font-family: Consolas, "Cascadia Mono", monospace;
+}
+.path-assessment-reason { color: var(--subtle); }
+.path-intended-block {
+  margin-top: 12px;
+  padding: 11px;
+  border: 1px solid var(--border-soft);
+  border-radius: 5px;
+  background: var(--surface-alt);
+}
+.path-subheading {
+  display: block;
+  color: var(--text);
+  font-size: 10px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.path-candidate-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.path-candidate-card {
+  min-width: 0;
+  padding: 11px;
+  border: 1px solid var(--border-soft);
+  border-radius: 5px;
+  background: var(--surface-alt);
+}
+.path-evidence-block {
+  min-width: 0;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border-soft);
+}
+.path-evidence-title {
+  margin: 0 0 7px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 650;
+}
+.path-evidence-group { margin-top: 7px; }
+.path-evidence-group ul {
+  margin: 4px 0 0;
+  padding-left: 17px;
+  color: var(--muted);
+  font: 9px/1.55 Consolas, "Cascadia Mono", monospace;
+  overflow-wrap: anywhere;
+}
+.path-evidence-group li + li { margin-top: 4px; }
+.path-evidence-group-title {
+  display: block;
+  font-size: 9px;
+  font-weight: 650;
+}
+.path-evidence-potential .path-evidence-group-title { color: var(--warning); }
+.path-evidence-privileged .path-evidence-group-title { color: var(--blue); }
+.path-evidence-muted .path-evidence-group-title { color: var(--subtle); }
+.path-evidence-explanation, .path-evidence-empty {
+  margin: 5px 0 0;
+  color: var(--subtle);
+  font-size: 9px;
+  line-height: 1.5;
+}
+@media (max-width: 760px) {
+  .path-candidate-grid { grid-template-columns: 1fr; }
+  .path-card-header { align-items: flex-start; flex-direction: column; }
+}

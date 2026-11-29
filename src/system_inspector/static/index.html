@@ -137,6 +137,20 @@
         </div>
       </section>
 
+      <section class="section-block">
+        <div class="section-heading section-heading-wrap">
+          <div>
+            <h2>SSI-002 · Avaliação dos caminhos de serviço</h2>
+            <p class="section-description">Candidatos de resolução, existência dos ficheiros e permissões ACL do ficheiro e da pasta onde teria de ser criado.</p>
+          </div>
+          <span id="servicePathAssessmentCount" class="muted-label">—</span>
+        </div>
+        <div id="servicePathAssessments" class="path-assessment-list">
+          <p class="empty-cell">Sem avaliações de caminhos disponíveis.</p>
+        </div>
+        <p class="footnote">"Direitos relevantes detetados" é um sinal para revisão, não prova de acesso efetivo ou de exploração. Em diretórios, criar ficheiros (FILE_ADD_FILE, 0x2) é diferente de criar subdiretórios (FILE_ADD_SUBDIRECTORY, 0x4). As ACEs são apresentadas com principal, SID, máscara e herança; o SSI não calcula a autorização efetiva do token.</p>
+      </section>
+
       <section class="two-column section-block">
         <article class="panel">
           <div class="panel-heading">

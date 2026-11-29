@@ -102,7 +102,7 @@ SSI does not currently:
 
 The path parser is deliberately conservative. Ambiguous, relative, environment-variable and malformed paths are not treated as verified executable paths. Only local drive-rooted executable paths are accepted; UNC and Windows device-namespace paths are rejected. The ACL collector also checks the drive type and refuses mapped network drives before calling Get-Acl. Network paths therefore remain uninspected/inconclusive rather than causing SSI to contact a remote SMB share during a local scan.
 
-SSI-002 uses a conservative path heuristic; it is not a complete Windows command-line parser. For supported unquoted local paths, it enumerates whitespace-truncated executable candidates without launching them, checks whether candidate files exist, and inspects candidate-file and nearest-existing-parent ACLs. Reparse-point components and mapped network drives are not followed. Results distinguish potential write-related permissions, permissions not observed, and inconclusive evidence. These results do not calculate effective access or confirm exploitability.
+SSI-002 uses a conservative path heuristic; it is not a complete Windows command-line parser. For supported unquoted local paths, it enumerates whitespace-truncated executable candidates without launching them, checks whether candidate files exist, and inspects candidate-file and nearest-existing-parent ACLs. When a candidate file is missing, the parent directory is assessed specifically for the ability to create a file or change its security: FILE_ADD_FILE (0x2), WRITE_DAC, WRITE_OWNER, GENERIC_WRITE and GENERIC_ALL are retained as relevant evidence. FILE_ADD_SUBDIRECTORY (0x4) only grants creation of a subdirectory, not a file, and is shown separately as a non-applicable directory right. The general SSI-003 directory ACL inventory remains broader and unchanged. Reparse-point components and mapped network drives are not followed. Results distinguish potential permissions, permissions not observed, and inconclusive evidence; they do not calculate effective access or confirm exploitability. See [Microsoft File and Directory Access Rights Constants](https://learn.microsoft.com/en-us/windows/win32/wmisdk/file-and-directory-access-rights-constants).
 
 ### Network and firewall inspection
 
@@ -114,7 +114,7 @@ SSI does not capture packets, monitor bandwidth, enumerate every established con
 
 ### Dashboard
 
-The dashboard displays the latest completed inspection and its metadata. It does not provide sub-second event monitoring. The scan interval is configurable and should be increased on systems where ACL collection takes longer.
+The dashboard displays the latest completed inspection and its metadata. Its SSI-002 section shows each affected service, the original binary path, the configured executable, each whitespace-truncated candidate, candidate existence, nearest existing parent and the ACL evidence grouped by relevant, privileged, denied, unresolved and non-file-creation rights. It explicitly distinguishes FILE_ADD_FILE from FILE_ADD_SUBDIRECTORY and does not present an ACE as proof of effective access. The dashboard does not provide sub-second event monitoring. The scan interval is configurable and should be increased on systems where ACL collection takes longer.
 
 ## Tests
 

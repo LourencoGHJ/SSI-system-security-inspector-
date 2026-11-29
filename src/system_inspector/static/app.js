@@ -175,6 +175,7 @@ function renderCollectionStatus(statuses, summary) {
     service_file_permissions: "ACL dos executáveis",
     ssi_001_detection: "Deteção SSI-001",
     ssi_002_detection: "Deteção SSI-002",
+    service_path_assessments: "Avaliação de caminhos SSI-002",
   };
   const stateNames = {
     success: "Concluído",
@@ -467,6 +468,293 @@ function renderAclChecks(directories, files) {
   }
 }
 
+function pathAssessmentLabel(status) {
+  const labels = {
+    exploitability_potential: "Direitos relevantes detetados",
+    exploitability_not_observed: "Não observado",
+    inconclusive: "Inconclusivo",
+  };
+  return labels[status] || displayStatus(status) || "Não avaliado";
+}
+
+function pathAssessmentClass(status) {
+  if (status === "exploitability_potential") return "status-pending";
+  if (status === "exploitability_not_observed") return "status-ready";
+  if (status === "inconclusive") return "status-error";
+  return "status-pending";
+}
+
+function appendPathText(parent, tagName, className, value) {
+  const node = document.createElement(tagName);
+  if (className) node.className = className;
+  node.textContent = value === null || value === undefined || value === ""
+    ? "—"
+    : String(value);
+  parent.appendChild(node);
+  return node;
+}
+
+function formatAceMask(value) {
+  const mask = Number(value);
+  if (!Number.isFinite(mask)) return "máscara não resolvida";
+  return "0x" + (mask >>> 0).toString(16).toUpperCase().padStart(8, "0");
+}
+
+function appendAclEvidence(parent, title, analysis) {
+  const panel = document.createElement("div");
+  panel.className = "path-evidence-block";
+  appendPathText(panel, "h4", "path-evidence-title", title);
+
+  if (!analysis || typeof analysis !== "object" || analysis.status !== "success") {
+    appendPathText(
+      panel,
+      "p",
+      "path-evidence-empty",
+      analysis?.reason || "ACL não recolhida ou avaliação inconclusiva.",
+    );
+    parent.appendChild(panel);
+    return;
+  }
+
+  const groups = [
+    {
+      key: "potential_write_aces",
+      label: "ACE Allow com direitos relevantes",
+      className: "path-evidence-potential",
+    },
+    {
+      key: "privileged_write_aces",
+      label: "ACE de principais privilegiados",
+      className: "path-evidence-privileged",
+    },
+    {
+      key: "deny_write_aces",
+      label: "ACE Deny relevantes (não calcula precedência)",
+      className: "path-evidence-muted",
+    },
+    {
+      key: "unresolved_write_aces",
+      label: "ACE relevantes com identidade por resolver",
+      className: "path-evidence-muted",
+    },
+    {
+      key: "ignored_non_file_creation_aces",
+      label: "Direitos observados que não criam ficheiros",
+      className: "path-evidence-muted",
+    },
+  ];
+
+  let visibleGroups = 0;
+  for (const group of groups) {
+    const entries = Array.isArray(analysis[group.key]) ? analysis[group.key] : [];
+    if (!entries.length) continue;
+    visibleGroups += 1;
+
+    const block = document.createElement("div");
+    block.className = "path-evidence-group " + group.className;
+    appendPathText(block, "strong", "path-evidence-group-title", group.label);
+    const list = document.createElement("ul");
+    for (const ace of entries) {
+      const identity = ace.identity || "Identidade não resolvida";
+      const sid = ace.identity_sid ? " (" + ace.identity_sid + ")" : "";
+      const rights = Array.isArray(ace.rights_labels) && ace.rights_labels.length
+        ? ace.rights_labels.join(", ")
+        : "direitos não descodificados";
+      const accessType = ace.access_type || "Tipo ACE desconhecido";
+      const inheritance = [
+        ace.is_inherited === true ? "herdada" : "não marcada como herdada",
+        ace.inheritance_flags || "sem flags de herança",
+        ace.propagation_flags || "sem flags de propagação",
+      ].join(" · ");
+      const line = identity + sid + " · " + accessType + " · "
+        + formatAceMask(ace.rights_value) + " · " + rights + " · " + inheritance;
+      const item = document.createElement("li");
+      item.textContent = line;
+      if (ace.reason) item.title = ace.reason;
+      list.appendChild(item);
+    }
+    block.appendChild(list);
+    if (group.key === "ignored_non_file_creation_aces") {
+      appendPathText(
+        block,
+        "p",
+        "path-evidence-explanation",
+        "Estas ACEs podem conceder outras operações no diretório, mas não concedem, por si só, o direito de criar um ficheiro candidato.",
+      );
+    }
+    panel.appendChild(block);
+  }
+
+  if (!visibleGroups) {
+    appendPathText(
+      panel,
+      "p",
+      "path-evidence-empty",
+      analysis.reason || "Não foram observadas ACEs relevantes nesta ACL.",
+    );
+  }
+  parent.appendChild(panel);
+}
+
+function renderServicePathAssessments(assessments) {
+  const container = document.getElementById("servicePathAssessments");
+  const items = Array.isArray(assessments) ? assessments : [];
+  container.replaceChildren();
+
+  const candidates = items.flatMap(
+    (item) => Array.isArray(item.candidates) ? item.candidates : [],
+  );
+  const potentialCount = candidates.filter(
+    (item) => item.status === "exploitability_potential",
+  ).length;
+  const inconclusiveCount = candidates.filter(
+    (item) => item.status === "inconclusive",
+  ).length;
+  setText(
+    "servicePathAssessmentCount",
+    items.length + " serviço(s) · " + candidates.length + " candidato(s) · "
+      + potentialCount + " com direitos relevantes · "
+      + inconclusiveCount + " inconclusivo(s)",
+  );
+
+  if (!items.length) {
+    appendPathText(
+      container,
+      "p",
+      "empty-cell",
+      "Não foram recolhidas avaliações SSI-002 nesta plataforma ou nesta inspeção.",
+    );
+    return;
+  }
+
+  for (const assessment of items) {
+    const serviceCard = document.createElement("article");
+    serviceCard.className = "path-service-card";
+
+    const header = document.createElement("div");
+    header.className = "path-card-header";
+    appendPathText(
+      header,
+      "h3",
+      "path-service-title",
+      assessment.service_name || assessment.display_name || "Serviço sem nome",
+    );
+    const serviceStatus = document.createElement("span");
+    serviceStatus.className = "status-pill " + pathAssessmentClass(assessment.status);
+    serviceStatus.textContent = pathAssessmentLabel(assessment.status);
+    header.appendChild(serviceStatus);
+    serviceCard.appendChild(header);
+
+    appendPathText(
+      serviceCard,
+      "p",
+      "path-binary",
+      "Caminho configurado: " + (assessment.binary_path || "—"),
+    );
+    appendPathText(
+      serviceCard,
+      "p",
+      "path-assessment-reason",
+      assessment.reason || "Sem explicação adicional.",
+    );
+
+    const intended = assessment.intended_executable;
+    if (intended) {
+      const intendedBlock = document.createElement("div");
+      intendedBlock.className = "path-intended-block";
+      const intendedStatus = intended.assessment === "no_non_privileged_write_permissions_observed"
+        ? "Sem escrita não privilegiada observada"
+        : intended.assessment === "potential_write_permissions_detected"
+          ? "Direitos de escrita relevantes detetados"
+          : pathAssessmentLabel(intended.assessment);
+      appendPathText(
+        intendedBlock,
+        "strong",
+        "path-subheading",
+        "Executável configurado: " + (intended.path || assessment.executable_path || "—")
+          + " · " + (intended.exists === true ? "existe" : intended.exists === false ? "não existe" : "existência desconhecida")
+          + " · " + intendedStatus,
+      );
+      appendAclEvidence(
+        intendedBlock,
+        "ACL do executável real",
+        intended.file_acl_analysis,
+      );
+      appendAclEvidence(
+        intendedBlock,
+        "ACL da pasta do executável real · " + (intended.nearest_existing_parent || "diretório não identificado"),
+        intended.parent_directory_analysis,
+      );
+      serviceCard.appendChild(intendedBlock);
+    }
+
+    const grid = document.createElement("div");
+    grid.className = "path-candidate-grid";
+    const serviceCandidates = Array.isArray(assessment.candidates)
+      ? assessment.candidates
+      : [];
+    if (!serviceCandidates.length) {
+      appendPathText(
+        grid,
+        "p",
+        "path-evidence-empty",
+        "Não foi possível gerar candidatos seguros para este caminho.",
+      );
+    }
+
+    for (const candidate of serviceCandidates) {
+      const candidateCard = document.createElement("article");
+      candidateCard.className = "path-candidate-card";
+
+      const candidateHeader = document.createElement("div");
+      candidateHeader.className = "path-card-header";
+      appendPathText(
+        candidateHeader,
+        "h3",
+        "path-candidate-title",
+        candidate.path || "Candidato sem caminho",
+      );
+      const candidateStatus = document.createElement("span");
+      candidateStatus.className = "status-pill " + pathAssessmentClass(candidate.status);
+      candidateStatus.textContent = pathAssessmentLabel(candidate.status);
+      candidateHeader.appendChild(candidateStatus);
+      candidateCard.appendChild(candidateHeader);
+
+      appendPathText(
+        candidateCard,
+        "p",
+        "path-candidate-facts",
+        "Ficheiro candidato: "
+          + (candidate.exists === true ? "existe" : candidate.exists === false ? "não existe" : "existência desconhecida")
+          + " · Pasta mais próxima: "
+          + (candidate.nearest_existing_parent || "não identificada"),
+      );
+      appendPathText(
+        candidateCard,
+        "p",
+        "path-assessment-reason",
+        candidate.reason || "Sem explicação adicional.",
+      );
+      appendAclEvidence(
+        candidateCard,
+        "ACL da pasta candidata · " + (candidate.nearest_existing_parent || "diretório não identificado"),
+        candidate.parent_directory_analysis,
+      );
+      if (candidate.file_acl_analysis) {
+        appendAclEvidence(
+          candidateCard,
+          "ACL do ficheiro candidato",
+          candidate.file_acl_analysis,
+        );
+      }
+      grid.appendChild(candidateCard);
+    }
+
+    serviceCard.appendChild(grid);
+    container.appendChild(serviceCard);
+  }
+}
+
 function renderSystem(system, generatedAt) {
   setText("systemHostname", system.hostname);
   setText("systemOS", system.operating_system);
@@ -483,6 +771,7 @@ function renderReport(report) {
     (window.ssiSummary || {}).collection || {},
   );
   renderFindings(report.security_findings || []);
+  renderServicePathAssessments(report.service_path_assessments || []);
   renderListeners(report.listening_ports || []);
   renderUdpEndpoints(report.udp_endpoints || []);
   renderFirewallSnapshot(report.firewall || {}, report.collection_status || {});

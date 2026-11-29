@@ -311,6 +311,9 @@ def test_dashboard_server_exposes_local_health_state_report_and_assets():
         assert "function renderFirewallSnapshot" in app
         assert 'id="udpEndpointsTable"' in page
         assert 'id="firewallRulesTable"' in page
+        assert 'id="servicePathAssessments"' in page
+        assert "function renderServicePathAssessments" in app
+        assert "ignored_non_file_creation_aces" in app
         assert '"Parcial"' in app
         assert "Recolha incompleta" in app
     finally:
