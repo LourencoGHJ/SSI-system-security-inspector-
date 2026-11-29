@@ -216,10 +216,11 @@ class DashboardState:
             self._worker.join(timeout=2)
 
     def request_scan(self) -> bool:
-        """Request a scan if one is not already running."""
+        """Queue one scan unless another scan is queued or already running."""
         with self._lock:
-            if self._state["scan_status"] == "running":
+            if self._state["scan_status"] in {"queued", "running"}:
                 return False
+            self._state["scan_status"] = "queued"
             self._wake_event.set()
             return True
 
@@ -332,7 +333,12 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
         self._headers(content_type, len(body))
         self.end_headers()
         if self.command != "HEAD":
-            self.wfile.write(body)
+            try:
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                # Browser refreshes and closed tabs may disconnect between
+                # request handling and response delivery.
+                return
 
     def _send_json(self, status: int, payload: dict[str, Any]) -> None:
         body = json.dumps(
