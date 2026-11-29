@@ -1,131 +1,128 @@
 # System Security Inspector (SSI)
 
-A modular, read-only Windows security inspection tool built with Python.
+SSI is a local, read-only Windows security inspection tool written in Python. It collects host evidence, applies a small set of explicit checks, and produces a JSON report or a local web dashboard.
 
-## Features
+The dashboard is an overview of completed inspections. It is not a packet capture tool, a firewall event monitor, or an endpoint detection platform.
 
-- Collect system information.
-- Inspect running processes.
-- Identify TCP listening ports.
-- Inspect Windows services.
-- Detect services bound to all network interfaces.
-- Group IPv4 and IPv6 findings by process and port.
-- Detect potentially unsafe unquoted Windows service executable paths.
-- Inspect Windows service executable directory permissions.
-- Inspect Windows service executable file permissions.
-- Generate JSON security reports.
+## Current checks
 
-## Security Analysis
+| ID | Check | What it reports |
+|---|---|---|
+| SSI-001 | Wildcard network binding | TCP listeners bound to 0.0.0.0 or ::, grouped by process and port |
+| SSI-002 | Windows service path quoting | Unquoted executable paths containing spaces and malformed quoting patterns |
+| SSI-003 | Service directory permissions | Potentially relevant write-related ACEs on directories containing service executables |
+| SSI-004 | Service executable permissions | Potentially relevant write-related ACEs on service executable files |
 
-### SSI-001 - Wildcard Network Binding
+Findings are evidence for review, not proof of exploitability. A wildcard listener is not necessarily externally reachable. ACL entries do not establish effective access for a user or process.
 
-Identifies listening services bound to all network interfaces:
+## Requirements
 
-- `0.0.0.0` - IPv4 wildcard address.
-- `::` - IPv6 wildcard address.
-
-Findings are classified as LOW and grouped when they belong to the same process and port.
-
-A wildcard binding does not necessarily mean that a service is externally accessible. Actual exposure depends on firewall rules and network configuration.
-
-### SSI-002 - Unquoted Windows Service Executable Paths
-
-Identifies Windows services whose executable paths:
-
-- Are not enclosed in quotation marks.
-- Contain spaces in the executable path.
-- Reference an executable ending in `.exe`.
-
-The analysis includes service information such as the service name, binary path, account, startup type, and current status.
-
-Findings are classified as LOW.
-
-This detection identifies a potentially unsafe service configuration. It does not confirm exploitability or verify filesystem permissions.
-
-### SSI-003 - Windows Service Directory Permissions
-
-Inspects the access control lists (ACLs) of directories containing Windows service executables.
-
-The analysis:
-
-- Identifies Allow and Deny entries with potentially relevant write permissions.
-- Separates write permissions assigned to known privileged SIDs from other identities.
-- Recognizes Local System, Built-in Administrators, and TrustedInstaller by SID.
-- Preserves unresolved identities as potential evidence and tracks them separately.
-- Excludes entries marked as `InheritOnly` from the inspected directory's analysis.
-- Preserves permission evidence, including identities, SIDs, rights, and inheritance information.
-- Reuses ACL collection results for services sharing the same executable directory.
-- Includes directory permission data in the JSON report.
-- Reports privileged-only write permissions separately from potentially relevant permissions.
-
-**Limitations:**
-
-- Does not calculate effective access for users or groups.
-- Does not resolve group membership, access tokens, or the complete Windows authorization process.
-- Does not confirm whether non-privileged users can modify service directories.
-- Does not classify directories as vulnerable based solely on ACL entries.
-- Only recognizes a defined set of privileged SIDs; other identities are not automatically considered unprivileged or exploitable.
-- Treats ambiguous or unsupported service executable paths as inconclusive.
-- Performs read-only inspection and does not modify services or filesystem permissions.
-
-### SSI-004 - Windows Service Executable File Permissions
-
-Inspects the access control lists (ACLs) of the executable files used by Windows services.
-
-The analysis:
-
-- Extracts unambiguous absolute `.exe` paths from service binary paths.
-- Identifies Allow entries with potentially relevant file write permissions.
-- Separates permissions assigned to known privileged SIDs from other identities.
-- Preserves permission evidence, including identities, SIDs, rights, and inheritance information.
-- Uses file-specific write permission masks, excluding directory-only permissions.
-- Reuses ACL collection results for services referencing the same executable file.
-- Includes executable file permission data in the JSON report.
-- Reports privileged-only write permissions separately from potentially relevant permissions.
-
-**Limitations:**
-
-- Does not calculate effective access for users or groups.
-- Does not resolve group membership, access tokens, or the complete Windows authorization process.
-- Does not confirm whether non-privileged users can modify service executables.
-- Does not classify executable files as vulnerable based solely on ACL entries.
-- Only recognizes a defined set of privileged SIDs; other identities are not automatically considered unprivileged or exploitable.
-- Does not expand environment variables in service paths.
-- Treats ambiguous, relative, or unsupported executable paths as inconclusive.
-- Inspects executable files only; it does not inspect service configuration files or other dependencies.
-- Performs read-only inspection and does not modify services or filesystem permissions.
+- Windows 10 or Windows 11 for the Windows service and ACL checks.
+- Python 3.13 or newer.
+- PowerShell. SSI prefers pwsh.exe and falls back to Windows PowerShell powershell.exe.
+- The current user must be able to read the relevant system information and ACLs. Some results may be inconclusive when access is denied.
 
 ## Installation
 
-    git clone https://github.com/LourencoGHJ/SSI-system-security-inspector-.git
-    cd SSI-system-security-inspector-
-    python -m venv .venv
-    .venv\Scripts\Activate.ps1
-    pip install -r requirements.txt
+Open PowerShell in the project directory:
+
+\`\`\`powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+\`\`\`
+
+The editable install exposes the ssi command and includes the dashboard assets.
 
 ## Usage
 
-    $env:PYTHONPATH = "src"
-    python -m system_inspector scan
+### Generate a JSON report
 
-Report: reports/security-report.json
+\`\`\`powershell
+ssi scan
+\`\`\`
+
+The default output is reports/security-report.json. To choose another location:
+
+\`\`\`powershell
+ssi scan --output reports\host-review.json
+\`\`\`
+
+### Start the local dashboard
+
+\`\`\`powershell
+ssi dashboard --port 8765 --interval 60
+\`\`\`
+
+Open http://127.0.0.1:8765.
+
+- The browser refreshes dashboard state every 3 seconds.
+- A full system inspection starts at launch and repeats every 60 seconds by default.
+- The Run scan button requests an immediate inspection.
+- Only one inspection runs at a time. If a scan is already running, another request is rejected.
+- The most recent successful report remains visible if a later scan fails.
+
+The full inspection can take longer than the browser refresh interval, especially when many service directories and executable ACLs must be queried. The browser refresh interval is not the scan interval.
+
+The server binds exclusively to loopback (127.0.0.1 or localhost). It does not expose host information to the local network. The dashboard reads report data from memory; it does not create a new JSON file on every refresh.
+
+### Run without the installed command
+
+\`\`\`powershell
+$env:PYTHONPATH = "src"
+python -m system_inspector dashboard --port 8765 --interval 60
+\`\`\`
+
+## Report sections
+
+The JSON report contains:
+
+- Host and Python environment information.
+- Running processes and TCP listening sockets visible to the current user.
+- Windows service configuration, when running on Windows.
+- Service executable directory ACL analysis (SSI-003).
+- Service executable file ACL analysis (SSI-004).
+- Findings generated by SSI-001 and SSI-002.
+- Platform support information for Windows-specific checks.
+
+## Interpretation and limitations
+
+### ACL analysis
+
+SSI classifies selected Allow and Deny ACEs using file- and directory-specific rights masks. It identifies known privileged SIDs and keeps unresolved identities visible as evidence.
+
+SSI does not currently:
+- Calculate effective access for a specific user or service token.
+- Resolve nested group membership or the complete Windows authorization decision.
+- Prove that a non-privileged principal can modify a service executable or directory.
+- Treat a potential write ACE as a confirmed vulnerability.
+
+### Service executable paths
+
+The path parser is deliberately conservative. Ambiguous, relative, environment-variable and malformed paths are not treated as verified executable paths. SSI-002 uses a heuristic for malformed quotation marks; it is not a complete Windows command-line parser.
+
+### Network inspection
+
+SSI-001 reports TCP sockets in the listening state. It does not capture packets, monitor bandwidth, enumerate every established connection, or subscribe to Windows Filtering Platform events.
+
+### Dashboard
+
+The dashboard displays the latest completed inspection and its metadata. It does not provide sub-second event monitoring. The scan interval is configurable and should be increased on systems where ACL collection takes longer.
 
 ## Tests
 
-    pytest -v
+Install the development dependencies (included in .[dev]) and run:
 
-## Principles
+\`\`\`powershell
+python -m pytest -v
+\`\`\`
 
-- Read-only system inspection.
-- Modular architecture.
-- Clear security findings and evidence.
-- Automated testing.
-- Minimal dependencies.
+GitHub Actions runs the test suite on Windows and Ubuntu with Python 3.13.
 
-## Platform
+## Security model
 
-Windows
-
-## Language
-
-Python 3.13+
+- Inspection is read-only. SSI does not start, stop, reconfigure or delete services.
+- SSI does not modify filesystem permissions, firewall rules or network settings.
+- The dashboard is local-only and has no external JavaScript, CSS or font dependencies.
+- JSON reports may contain hostnames, usernames, process names and filesystem paths. Keep generated reports private.
+- Access-denied and ambiguous evidence should remain inconclusive rather than being converted into a positive or negative security claim.
