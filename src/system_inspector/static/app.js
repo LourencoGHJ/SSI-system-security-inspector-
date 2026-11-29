@@ -16,7 +16,6 @@ const elements = {
 };
 
 let currentVersion = -1;
-let reportLoaded = false;
 let polling = false;
 
 function setText(id, value) {
@@ -241,7 +240,10 @@ async function refreshDashboard() {
   try {
     const state = await fetchJSON("/api/state");
     elements.connection.classList.remove("offline");
-    elements.connection.innerHTML = '<span class="pulse"></span> Ligação local ativa';
+    elements.connection.replaceChildren();
+    const pulse = document.createElement("span");
+    pulse.className = "pulse";
+    elements.connection.append(pulse, document.createTextNode(" Ligação local ativa"));
     renderScanState(state);
 
     if (state.scan_version > 0 && state.scan_version !== currentVersion) {
