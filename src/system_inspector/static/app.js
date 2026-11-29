@@ -328,9 +328,16 @@ function renderAclChecks(directories, files) {
     const analysis = item.analysis || {};
     const row = document.createElement("tr");
     addCell(row, item.object_path || item.object_type);
-    addCell(row, item.service_name || "Unknown");
-    addCell(row, item.status || "inconclusive");
-    addCell(row, analysis.assessment || analysis.reason || item.reason || "Não avaliado");
+    addCell(row, item.service_name || "Desconhecido");
+    addCell(row, displayStatus(item.status || "inconclusive"));
+    const assessmentLabels = {
+      potential_write_permissions_detected: "ACE Allow de escrita potencial",
+      privileged_write_permissions_only: "Apenas ACE privilegiadas",
+      no_allow_write_permissions_detected: "Sem ACE Allow de escrita",
+      inconclusive: "Inconclusivo",
+    };
+    const assessment = analysis.assessment || analysis.reason || item.reason;
+    addCell(row, assessmentLabels[assessment] || assessment || "Não avaliado");
     addCell(row, Array.isArray(analysis.potential_write_aces) ? analysis.potential_write_aces.length : 0);
     addCell(row, Array.isArray(analysis.privileged_write_aces) ? analysis.privileged_write_aces.length : 0);
     addCell(row, Array.isArray(analysis.deny_write_aces) ? analysis.deny_write_aces.length : 0);
