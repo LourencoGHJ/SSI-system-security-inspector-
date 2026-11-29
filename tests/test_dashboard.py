@@ -203,6 +203,7 @@ def test_dashboard_response_ignores_client_disconnect_during_write():
         send_response = lambda self, status: None
         send_header = lambda self, name, value: None
         end_headers = lambda self: None
+        _headers = lambda self, content_type, length: None
 
     DashboardRequestHandler._send_bytes(
         FakeHandler(),
