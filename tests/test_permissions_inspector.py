@@ -315,3 +315,43 @@ def test_rejects_non_object_batch_items(monkeypatch):
 
     assert result[path]["status"] == "error"
     assert result[path]["error"] == "PowerShell did not return this ACL result."
+
+
+def test_splits_batches_by_environment_payload_size(monkeypatch):
+    configure_powershell(monkeypatch)
+    prefix = "C:\\" + ("x" * 1500)
+    paths = [f"{prefix}-{index}" for index in range(12)]
+    calls = []
+
+    def fake_run(command, **kwargs):
+        batch_json = kwargs["env"]["SSI_TARGET_PATHS_JSON"]
+        batch = json.loads(batch_json)
+        calls.append(batch)
+        return make_process_result(json.dumps([successful_acl(path) for path in batch]))
+
+    monkeypatch.setattr(permissions_inspector.subprocess, "run", fake_run)
+    results = permissions_inspector.get_paths_permissions(paths)
+
+    assert len(calls) > 1
+    assert all(
+        len(json.dumps(batch, ensure_ascii=True, separators=(",", ":")))
+        <= permissions_inspector._MAX_BATCH_PAYLOAD_CHARS
+        for batch in calls
+    )
+    assert len(results) == len(paths)
+    assert all(result["status"] == "success" for result in results.values())
+
+
+def test_marks_single_oversized_path_as_error_without_running_powershell(monkeypatch):
+    path = "C:\\" + ("x" * 17000)
+
+    def unexpected_run(*args, **kwargs):
+        raise AssertionError("PowerShell must not receive oversized payloads.")
+
+    monkeypatch.setattr(permissions_inspector.subprocess, "run", unexpected_run)
+    result = permissions_inspector.get_paths_permissions([path])
+
+    assert result[path]["status"] == "error"
+    assert result[path]["error"] == (
+        "ACL target path exceeds the supported batch payload size."
+    )
