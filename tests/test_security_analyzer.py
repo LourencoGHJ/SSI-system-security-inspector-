@@ -1,4 +1,7 @@
-from system_inspector.security_analyzer import analyze_listening_ports, analyze_unquoted_service_paths
+from system_inspector.security_analyzer import (
+    analyze_listening_ports,
+    analyze_unquoted_service_paths,
+)
 
 
 def test_detects_ipv4_wildcard_address():
