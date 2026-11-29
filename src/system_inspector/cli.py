@@ -59,7 +59,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Hostname: {report['system']['hostname']}")
         print(f"Processes: {len(report['processes'])}")
         print(f"Listening ports: {len(report['listening_ports'])}")
-        print(f"Security findings: {len(report['security_findings'])}")
+        print(f"Security findings: {len(report.get('security_findings', []))}")
         print(f"Report: {args.output.resolve()}")
         return 0
 
