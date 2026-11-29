@@ -212,3 +212,6 @@ tbody tr:hover { background: rgba(91, 126, 158, .07); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+.acl-table { margin-top: 16px; }
+.acl-table td:first-child { max-width: 290px; overflow-wrap: anywhere; color: #a9c5ff; }
