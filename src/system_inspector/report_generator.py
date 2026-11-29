@@ -17,6 +17,7 @@ from system_inspector import (
     system_info,
 )
 
+
 def _collect_component(
     name: str,
     collector: Callable[[], Any],
