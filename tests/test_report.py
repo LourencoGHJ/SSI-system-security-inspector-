@@ -377,3 +377,11 @@ def test_collect_report_records_partial_process_and_service_inventories(
     }
     assert report["collection_status"]["services"]["partial"] is True
     assert report["collection_status"]["services"]["skipped_items"] == 1
+    for component in (
+        "service_directory_permissions",
+        "service_file_permissions",
+        "ssi_002_detection",
+    ):
+        assert report["collection_status"][component]["partial"] is True
+        assert report["collection_status"][component]["skipped_items"] == 1
+        assert "available services inventory" in report["collection_status"][component]["message"]
