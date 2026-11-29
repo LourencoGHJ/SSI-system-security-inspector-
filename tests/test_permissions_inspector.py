@@ -289,3 +289,36 @@ def test_get_file_permissions_handles_collection_failure(monkeypatch):
 
     assert result["status"] == "error"
     assert result["error"] == "Access denied."
+
+
+
+@pytest.mark.parametrize(
+    ("available", "expected"),
+    [
+        ({"pwsh.exe": r"C:\Program Files\PowerShell\7\pwsh.exe"}, "pwsh.exe"),
+        ({"powershell.exe": r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"}, "powershell.exe"),
+    ],
+)
+def test_uses_available_powershell_executable(monkeypatch, available, expected):
+    calls = []
+
+    def fake_which(name):
+        return available.get(name)
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        payload = {
+            "path": "C:\\Test",
+            "owner": "SYSTEM",
+            "status": "success",
+            "access_rules": [],
+        }
+        return make_process_result(json.dumps(payload))
+
+    monkeypatch.setattr(permissions_inspector.shutil, "which", fake_which)
+    monkeypatch.setattr(permissions_inspector.subprocess, "run", fake_run)
+
+    result = permissions_inspector.get_directory_permissions("C:\\Test")
+
+    assert result["status"] == "success"
+    assert calls[0][0].lower().endswith(expected)
