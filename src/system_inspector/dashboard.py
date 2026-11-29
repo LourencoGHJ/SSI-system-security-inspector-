@@ -200,7 +200,10 @@ class DashboardState:
 
     def _run(self) -> None:
         while not self._stop_event.is_set():
-            self._wake_event.wait()
+            # A timeout starts the next scheduled scan; a set event starts an
+            # on-demand scan. Both paths use this single worker, so scans never
+            # overlap.
+            self._wake_event.wait(timeout=self.interval_seconds)
             self._wake_event.clear()
 
             if self._stop_event.is_set():
@@ -245,7 +248,6 @@ class DashboardState:
                         finished + timedelta(seconds=self.interval_seconds)
                     )
 
-            self._wake_event.wait(timeout=self.interval_seconds)
 
 
 class DashboardHTTPServer(ThreadingHTTPServer):
