@@ -62,6 +62,10 @@ def test_collects_multiple_paths_with_one_powershell_process(monkeypatch):
     assert command[0].endswith("pwsh.exe")
     assert command[-1] == permissions_inspector._ACL_BATCH_SCRIPT
     assert "Get-Acl -LiteralPath $path" in command[-1]
+    assert "DriveType.Network" in command[-1]
+    assert command[-1].index("DriveType.Network") < command[-1].index(
+        "Get-Acl -LiteralPath $path"
+    )
     assert kwargs["timeout"] == permissions_inspector._BATCH_TIMEOUT_SECONDS
     assert json.loads(kwargs["env"]["SSI_TARGET_PATHS_JSON"]) == paths
     assert results[paths[0]]["status"] == "success"
