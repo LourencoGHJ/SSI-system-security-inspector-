@@ -82,14 +82,14 @@ def test_extracts_truncated_candidates_without_resolving_or_executing_them():
 
 def test_extracts_candidates_before_arguments_and_ignores_argument_spaces():
     details = inspector.get_unquoted_executable_details(
-        r'C:\Program Files\Vendor\service.exe --config "C:\App Data\config.json"'
+        r'C:\Program Files\Vendor App\service.exe --config "C:\App Data\config.json"'
     )
 
     assert details["candidate_paths"] == [
         r"C:\Program.exe",
         r"C:\Program Files\Vendor.exe",
     ]
-    assert details["executable_path"] == r"C:\Program Files\Vendor\service.exe"
+    assert details["executable_path"] == r"C:\Program Files\Vendor App\service.exe"
 
 
 def test_rejects_quoted_relative_unc_device_and_environment_paths():

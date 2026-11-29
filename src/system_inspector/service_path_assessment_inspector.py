@@ -64,9 +64,10 @@ def get_unquoted_executable_details(binary_path: str) -> dict[str, Any] | None:
     if match is None:
         return None
 
-    executable_path = ntpath.normpath(match.group("executable").strip())
-    if not _is_supported_local_executable(executable_path):
+    raw_executable_path = match.group("executable").strip()
+    if not _is_supported_local_executable(raw_executable_path):
         return None
+    executable_path = ntpath.normpath(raw_executable_path)
 
     candidates: list[str] = []
     seen: set[str] = set()
