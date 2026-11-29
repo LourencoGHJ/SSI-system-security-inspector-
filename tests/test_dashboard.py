@@ -17,7 +17,12 @@ def sample_report():
     return {
         "generated_at": "2026-11-29T12:00:00+00:00",
         "collection_status": {
-            "processes": {"status": "success"},
+            "processes": {
+                "status": "success",
+                "partial": True,
+                "skipped_items": 2,
+                "message": "2 processes were inaccessible; inventory is partial.",
+            },
             "services": {"status": "error", "message": "Access denied."},
             "service_acl": {"status": "skipped", "reason": "Services unavailable."},
         },
@@ -97,7 +102,8 @@ def test_build_dashboard_summary_counts_system_evidence():
     assert summary["platform"] == "Windows"
     assert summary["collection"] == {
         "total": 3,
-        "successful": 1,
+        "successful": 0,
+        "partial": 1,
         "errors": 1,
         "skipped": 1,
         "unsupported": 0,
@@ -250,6 +256,8 @@ def test_dashboard_server_exposes_local_health_state_report_and_assets():
         assert 'id="aclTable"' in page
         assert "POLL_INTERVAL_MS = 3000" in app
         assert "function renderAclChecks" in app
+        assert '"Parcial"' in app
+        assert "Recolha incompleta" in app
     finally:
         state.stop()
         server.shutdown()
