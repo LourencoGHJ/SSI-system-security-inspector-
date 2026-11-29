@@ -8,6 +8,7 @@ import typing
 
 
 _MAX_PATHS_PER_BATCH = 64
+_MAX_BATCH_PAYLOAD_CHARS = 16_000
 _BATCH_TIMEOUT_SECONDS = 45
 
 _ACL_BATCH_SCRIPT = r"""
@@ -117,11 +118,28 @@ def _validate_acl_result(
 
 
 def _path_batches(paths: list[str]) -> list[list[str]]:
-    """Return bounded chunks to keep environment payloads predictable."""
-    return [
-        paths[start : start + _MAX_PATHS_PER_BATCH]
-        for start in range(0, len(paths), _MAX_PATHS_PER_BATCH)
-    ]
+    """Return chunks bounded by count and Windows environment payload size."""
+    batches: list[list[str]] = []
+    current: list[str] = []
+
+    for path in paths:
+        candidate = [*current, path]
+        payload_size = len(
+            json.dumps(candidate, ensure_ascii=True, separators=(",", ":"))
+        )
+        if current and (
+            len(candidate) > _MAX_PATHS_PER_BATCH
+            or payload_size > _MAX_BATCH_PAYLOAD_CHARS
+        ):
+            batches.append(current)
+            current = [path]
+        else:
+            current = candidate
+
+    if current:
+        batches.append(current)
+
+    return batches
 
 
 def _collect_acl_batch(paths: list[str]) -> dict[str, dict[str, typing.Any]]:
@@ -200,18 +218,30 @@ def _collect_acl_batch(paths: list[str]) -> dict[str, dict[str, typing.Any]]:
 
 
 def get_paths_permissions(paths: list[str]) -> dict[str, dict[str, typing.Any]]:
-    """Collect ACLs for multiple files/directories with bounded process count.
+    """Collect ACLs in bounded batches while preserving one result per path.
 
     Each path receives an independent result. A failure on one object does not
     discard successful results for other objects in the same PowerShell batch.
     """
-    unique_paths = list(dict.fromkeys(
-        path for path in paths
-        if isinstance(path, str) and path
-    ))
+    unique_paths = list(
+        dict.fromkeys(path for path in paths if isinstance(path, str) and path)
+    )
     results: dict[str, dict[str, typing.Any]] = {}
+    valid_paths: list[str] = []
 
-    for batch in _path_batches(unique_paths):
+    for path in unique_paths:
+        payload_size = len(
+            json.dumps([path], ensure_ascii=True, separators=(",", ":"))
+        )
+        if payload_size > _MAX_BATCH_PAYLOAD_CHARS:
+            results[path] = _error_result(
+                path,
+                "ACL target path exceeds the supported batch payload size.",
+            )
+        else:
+            valid_paths.append(path)
+
+    for batch in _path_batches(valid_paths):
         results.update(_collect_acl_batch(batch))
 
     return results
