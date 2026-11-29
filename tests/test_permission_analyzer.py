@@ -149,7 +149,7 @@ def test_assesses_deny_only_permissions_without_allow():
     assert result["unresolved_aces"] == 0
 
 
-def test_preserves_potential_assessment_with_unresolved_sid():
+def test_unresolved_sid_is_not_classified_as_potential_permission():
     result = analyze_directory_acl(make_acl([make_rule(0x00000002, sid=None)]))
     assert result["assessment"] == "inconclusive"
     assert result["potential_write_aces"] == []
@@ -220,18 +220,6 @@ def test_preserves_privileged_and_potential_write_permissions_separately():
     assert len(result["privileged_write_aces"]) == 1
     assert len(result["potential_write_aces"]) == 1
     assert result["assessment"] == "potential_write_permissions_detected"
-
-
-def test_preserves_unknown_sid_as_potential_and_unresolved():
-    result = analyze_directory_acl(make_acl([
-        make_rule(0x00000002, sid=None)
-    ]))
-
-    assert result["potential_write_aces"] == []
-    assert result["privileged_write_aces"] == []
-    assert len(result["unresolved_write_aces"]) == 1
-    assert result["unresolved_aces"] == 1
-    assert result["assessment"] == "inconclusive"
 
 
 def test_never_confirms_effective_access():
