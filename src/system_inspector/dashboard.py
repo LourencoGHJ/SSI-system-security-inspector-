@@ -119,6 +119,16 @@ def build_dashboard_summary(report: dict[str, Any]) -> dict[str, Any]:
 
     listeners = report.get("listening_ports")
     listeners = listeners if isinstance(listeners, list) else []
+    udp_endpoints = report.get("udp_endpoints")
+    udp_endpoints = udp_endpoints if isinstance(udp_endpoints, list) else []
+    firewall = report.get("firewall")
+    firewall = firewall if isinstance(firewall, dict) else {}
+    firewall_profiles = firewall.get("profiles")
+    firewall_profiles = firewall_profiles if isinstance(firewall_profiles, list) else []
+    network_profiles = firewall.get("network_profiles")
+    network_profiles = network_profiles if isinstance(network_profiles, list) else []
+    inbound_allow_rules = firewall.get("inbound_allow_rules")
+    inbound_allow_rules = inbound_allow_rules if isinstance(inbound_allow_rules, list) else []
     processes = report.get("processes")
     processes = processes if isinstance(processes, list) else []
     services = report.get("services")
@@ -139,6 +149,23 @@ def build_dashboard_summary(report: dict[str, Any]) -> dict[str, Any]:
         and listener.get("address") in {"0.0.0.0", "::"}
     )
 
+    wildcard_udp_endpoints = sum(
+        1
+        for endpoint in udp_endpoints
+        if isinstance(endpoint, dict)
+        and endpoint.get("address") in {"0.0.0.0", "::"}
+    )
+    firewall_profiles_enabled = sum(
+        1
+        for profile in firewall_profiles
+        if isinstance(profile, dict) and profile.get("enabled") is True
+    )
+    active_network_categories = sorted({
+        str(profile.get("network_category"))
+        for profile in network_profiles
+        if isinstance(profile, dict) and profile.get("network_category")
+    })
+
     severity_counts: dict[str, int] = {}
     for finding in findings:
         if not isinstance(finding, dict):
@@ -153,6 +180,18 @@ def build_dashboard_summary(report: dict[str, Any]) -> dict[str, Any]:
         "processes_total": len(processes),
         "listening_ports_total": len(listeners),
         "wildcard_listeners": wildcard_listeners,
+        "udp_endpoints_total": len(udp_endpoints),
+        "wildcard_udp_endpoints": wildcard_udp_endpoints,
+        "firewall_profiles_total": len(firewall_profiles),
+        "firewall_profiles_enabled": firewall_profiles_enabled,
+        "active_network_profiles": len(network_profiles),
+        "active_network_categories": active_network_categories,
+        "inbound_allow_rules_total": len(inbound_allow_rules),
+        "firewall_rule_correlation": (
+            firewall.get("rule_correlation", {}).get("status", "unavailable")
+            if isinstance(firewall.get("rule_correlation"), dict)
+            else "unavailable"
+        ),
         "services_total": len(services),
         "services_running": running_services,
         "findings_total": len(findings),
