@@ -16,7 +16,6 @@ from urllib.parse import urlsplit
 
 from system_inspector.report_generator import collect_report
 
-
 STATIC_DIR = Path(__file__).parent / "static"
 STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
