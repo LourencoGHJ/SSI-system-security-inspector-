@@ -38,3 +38,35 @@ def test_scan_command_handles_output_errors(monkeypatch, capsys):
 
     assert result == 1
     assert "Scan failed: Permission denied" in output
+
+
+
+def test_dashboard_command_starts_local_dashboard(monkeypatch):
+    from system_inspector import dashboard
+
+    calls = []
+    monkeypatch.setattr(
+        dashboard,
+        "run_dashboard",
+        lambda port, interval_seconds: calls.append(
+            (port, interval_seconds)
+        ),
+    )
+
+    result = cli.main([
+        "dashboard",
+        "--port",
+        "9876",
+        "--interval",
+        "30",
+    ])
+
+    assert result == 0
+    assert calls == [(9876, 30)]
+
+
+def test_dashboard_command_rejects_too_fast_scan_interval():
+    import pytest
+
+    with pytest.raises(SystemExit):
+        cli.main(["dashboard", "--interval", "1"])
