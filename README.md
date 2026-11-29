@@ -1,8 +1,10 @@
 # System Security Inspector (SSI)
 
-SSI is a local, read-only system security inspection tool written in Python. It collects fresh host evidence, applies explicit checks supported by the current operating system, and produces a JSON report or a local web dashboard. Process and network inventory are cross-platform; Windows service, Windows Firewall and NTFS ACL checks are Windows-only.
+System Security Inspector (SSI) is a **local, read-only security inspection tool** for Windows workstations and, experimentally, Linux systems. Its purpose is to help an operator understand what is running on a machine, which TCP ports are listening, which UDP endpoints are bound, and which supported operating-system security controls deserve review.
 
-The dashboard is an overview of completed inspections. It is not a packet capture tool, a firewall event monitor, or an endpoint detection platform.
+SSI collects fresh evidence from the computer where it is running, applies a set of explicit checks, and presents the results as either a JSON report or a local web dashboard. On Windows, this includes service configuration, service executable and directory ACL evidence, and Windows Defender Firewall configuration. The dashboard starts a local HTTP server and performs repeated inspections in the background.
+
+SSI is an evidence-gathering and review tool: it does **not** change firewall rules, permissions, services or network settings; it does not scan other computers; and it is not an endpoint detection platform, packet capture tool, or real-time firewall event monitor. Findings are indicators for investigation, not automatic proof of vulnerability or exploitability.
 
 ## Current checks
 
@@ -19,64 +21,113 @@ The report also inventories UDP-bound endpoints separately from TCP listeners. U
 
 On Windows, SSI records the firewall profiles, active network categories and enabled inbound Allow rules from the ActiveStore. This is configuration evidence only: SSI does not claim that a particular port is reachable or blocked until all applicable rule conditions and network paths have been evaluated.
 
-## Platform support
+## Platform support and maturity
 
-On Linux, SSI still collects the local hostname/OS, visible processes, TCP listeners and UDP-bound endpoints, and runs SSI-001 against the current socket inventory. Windows services, SSI-002, SSI-003, SSI-004, NTFS ACL collection and Windows Defender Firewall are explicitly marked unsupported; they are not populated with data from another machine or a previous report. On Windows 10/11, the Windows-specific collectors run against the local host.
+| Platform | Status | Available inspection |
+|---|---|---|
+| **Windows 11** | **Supported and operational** | Local host and process inventory, TCP listeners, UDP-bound endpoints, Windows services, SSI-001 to SSI-004, NTFS ACL evidence and Windows Defender Firewall configuration |
+| **Windows 10** | **Supported and operational** | The same Windows inspection components, subject to the permissions and information exposed by the local system |
+| **Linux** | **Experimental — still under testing** | Current limited path: hostname/OS, visible processes, TCP listeners, UDP-bound endpoints and SSI-001. Linux support is not yet considered production-ready |
 
-Each host must run its own SSI dashboard locally. The dashboard binds to loopback (127.0.0.1) and does not provide remote scanning of another computer. Collection completeness depends on the current user's permissions; inaccessible items or sources are reported as skipped, partial, errors or inconclusive rather than being presented as a complete inventory.
+Windows 10 and Windows 11 are the current supported platforms. The Windows collectors run against the local machine. Collection may be partial when the current account cannot access a process, service, ACL or other system source; SSI reports skipped, partial, error or inconclusive results instead of silently treating missing evidence as an empty inventory.
+
+Linux support remains experimental. The Linux collection path is being tested and is intentionally limited: Windows services, SSI-002, SSI-003, SSI-004, NTFS ACL collection and Windows Defender Firewall collection are Windows-only and are reported as unsupported on Linux. Automated tests run on Ubuntu in CI, but this should not be confused with completed validation across real Linux distributions and configurations.
+
+Each computer must run its own SSI instance. The dashboard binds to loopback (127.0.0.1), inspects the host on which it is running, and does not provide remote scanning of another computer. Similar findings on two computers can occur when their configurations are similar, but reports are collected independently from each host.
 
 ## Requirements
 
-- Windows 10 or Windows 11 for the Windows service and ACL checks.
+### Windows 10 / Windows 11
+
+- Windows 10 or Windows 11.
 - Python 3.13 or newer.
-- PowerShell. SSI prefers pwsh.exe and falls back to Windows PowerShell powershell.exe.
+- PowerShell. SSI prefers `pwsh.exe` and falls back to Windows PowerShell `powershell.exe`.
 - The current user must be able to read the relevant system information and ACLs. Some results may be inconclusive when access is denied.
+
+### Linux (experimental)
+
+- A Linux distribution with Python 3.13 or newer.
+- The current user must have permission to inspect the desired processes and network sockets. Restricted visibility can produce partial or inconclusive collection results.
+- Linux support is provided for evaluation and testing while platform validation continues; Windows-specific checks are unavailable.
 
 ## Installation
 
-Open PowerShell in the project directory:
+Run the commands from the repository directory.
+
+### Windows 10 / Windows 11
+
+Open PowerShell:
 
     py -3.13 -m venv .venv
-    ./.venv/Scripts/python.exe -m pip install --upgrade pip
-    ./.venv/Scripts/python.exe -m pip install -e ".[dev]"
+    .\.venv\Scripts\python.exe -m pip install --upgrade pip
+    .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 
-The editable install exposes the ssi command and includes the dashboard assets.
+### Linux (experimental)
+
+Open a terminal:
+
+    python3.13 -m venv .venv
+    source .venv/bin/activate
+    python -m pip install --upgrade pip
+    python -m pip install -e ".[dev]"
+
+The editable installation exposes the `ssi` command and includes the dashboard assets. The `.[dev]` extra also installs the test and lint tools.
 
 ## Usage
 
-### Generate a JSON report
+### Start the local dashboard service
 
+The dashboard command starts SSI's local HTTP server and its background inspection worker.
+
+**Windows PowerShell:**
+
+    .\.venv\Scripts\ssi.exe dashboard --port 8765 --interval 60
+
+**Linux (experimental):**
+
+    source .venv/bin/activate
+    ssi dashboard --port 8765 --interval 60
+
+Then open:
+
+    http://127.0.0.1:8765
+
+Keep the terminal open while using the dashboard. The process runs in that terminal; press **Ctrl+C** to stop it. SSI does not currently install itself as a Windows Service or a systemd unit.
+
+Dashboard behaviour:
+
+- A fresh local inspection starts automatically when the dashboard launches. The page shows a loading state until the first successful inspection completes.
+- The browser refreshes dashboard state every 3 seconds. This is the UI polling interval, not the inspection interval.
+- The `--interval` value is the wait time **after each completed scan** before the next automatic scan. It defaults to 60 seconds and must be at least 15 seconds; scan duration is additional.
+- The **Run scan** button requests an immediate inspection.
+- Only one inspection can be queued or running at a time. Duplicate manual requests are rejected.
+- The most recent successful report remains visible if a later scan fails.
+- The dashboard calls the live collector directly. It does not read or reuse `reports/security-report.json` or another saved scan.
+- Each dashboard process begins with an empty in-memory report state and collects data from its own host. It does not display preloaded data from another computer.
+- Individual collection sources report success, error, skipped or unsupported status. An empty fallback list is not treated as proof that no objects exist.
+
+The full inspection can take longer than the browser refresh interval, especially when many service directories and executable ACLs must be queried. SSI batches filesystem ACL requests through PowerShell instead of starting one PowerShell process for every service path. Each batch is bounded by the number and serialized size of its paths; an error for one object does not discard successful results for other objects.
+
+The server binds exclusively to loopback (127.0.0.1 or localhost). It is not accessible from other computers on the local network. The dashboard reads report data from memory and does not create a new JSON file on every refresh.
+
+### Run a one-time scan and save a JSON report
+
+After installation, run:
+
+**Windows PowerShell:**
+
+    .\.venv\Scripts\ssi.exe scan
+
+**Linux (experimental):**
+
+    source .venv/bin/activate
     ssi scan
 
-The default output is reports/security-report.json. To choose another location:
+The default output is `reports/security-report.json`. To choose another location:
 
     ssi scan --output reports/host-review.json
 
-### Start the local dashboard
-
-    ssi dashboard --port 8765 --interval 60
-
-Open http://127.0.0.1:8765.
-
-- The browser refreshes dashboard state every 3 seconds.
-- Every dashboard process starts with an empty in-memory report state and shows the loading panel until its first successful local inspection completes.
-- The dashboard calls the live collector directly; it does not read or reuse reports/security-report.json or another saved scan. The CLI ssi scan command is separate and writes a JSON report only when explicitly invoked.
-- A full system inspection starts at launch. After each scan completes, the next automatic scan is scheduled after the configured wait (60 seconds by default); scan duration is additional.
-- The Run scan button requests an immediate inspection.
-- Only one inspection can be queued or running at a time. Duplicate manual requests are rejected.
-- The most recent successful report remains visible if a later scan fails.
-- Individual collection sources report success, error, skipped or unsupported status; an empty fallback list is not treated as proof that no objects exist.
-
-The full inspection can take longer than the browser refresh interval, especially when many service directories and executable ACLs must be queried. The browser refresh interval is not the scan interval.
-
-SSI batches filesystem ACL requests through PowerShell instead of starting one PowerShell process for every service path. Each batch is bounded by the number and serialized size of its paths. Results and errors remain separate per directory or executable, so one inaccessible object does not discard successful results for other objects.
-
-The server binds exclusively to loopback (127.0.0.1 or localhost). It does not expose host information to the local network. The dashboard reads report data from memory; it does not create a new JSON file on every refresh.
-
-### Run without the installed command
-
-    $env:PYTHONPATH = "src"
-    python -m system_inspector dashboard --port 8765 --interval 60
+The one-time CLI scan is separate from the dashboard process and writes a JSON report when explicitly invoked.
 
 ## Report sections
 
