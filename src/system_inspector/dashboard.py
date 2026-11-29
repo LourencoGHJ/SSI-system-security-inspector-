@@ -52,12 +52,19 @@ def _permission_summary(items: Any) -> dict[str, int]:
             summary["inconclusive"] += 1
             continue
 
-        if str(item.get("status", "")).lower() == "success":
+        analysis = item.get("analysis")
+        assessment_inconclusive = (
+            isinstance(analysis, dict)
+            and analysis.get("assessment") == "inconclusive"
+        )
+        if (
+            str(item.get("status", "")).lower() == "success"
+            and not assessment_inconclusive
+        ):
             summary["successful"] += 1
         else:
             summary["inconclusive"] += 1
 
-        analysis = item.get("analysis")
         if not isinstance(analysis, dict):
             continue
 
