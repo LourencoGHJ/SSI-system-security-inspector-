@@ -83,3 +83,21 @@ def test_extracts_unambiguous_executable_path(binary_path, expected):
 )
 def test_rejects_ambiguous_executable_path(binary_path):
     assert get_service_executable_path(binary_path) is None
+
+
+
+def test_allows_environment_variables_in_arguments_after_quoted_executable():
+    command = (
+        '"C:\\Program Files\\Vendor\\service.exe" '
+        '--config "%ProgramData%\\Vendor\\service.json"'
+    )
+
+    assert get_service_executable_path(command) == (
+        "C:\\Program Files\\Vendor\\service.exe"
+    )
+
+
+def test_still_rejects_environment_variables_in_executable_path():
+    command = '"%ProgramFiles%\\Vendor\\service.exe" --service'
+
+    assert get_service_executable_path(command) is None
