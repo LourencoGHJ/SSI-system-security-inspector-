@@ -45,6 +45,7 @@ def _permission_summary(items: Any) -> dict[str, int]:
         "potential_write_aces": 0,
         "privileged_write_aces": 0,
         "deny_write_aces": 0,
+        "unresolved_write_aces": 0,
     }
 
     for item in checks:
@@ -72,9 +73,39 @@ def _permission_summary(items: Any) -> dict[str, int]:
             "potential_write_aces",
             "privileged_write_aces",
             "deny_write_aces",
+            "unresolved_write_aces",
         ):
             summary[key] += _safe_count(analysis.get(key))
 
+    return summary
+
+
+def _collection_summary(items: Any) -> dict[str, int]:
+    """Summarize source collection outcomes without treating unsupported as errors."""
+    sources = items if isinstance(items, dict) else {}
+    summary = {
+        "total": len(sources),
+        "successful": 0,
+        "errors": 0,
+        "skipped": 0,
+        "unsupported": 0,
+    }
+    for result in sources.values():
+        status = (
+            str(result.get("status", "unknown")).lower()
+            if isinstance(result, dict)
+            else "unknown"
+        )
+        if status == "success":
+            summary["successful"] += 1
+        elif status == "error":
+            summary["errors"] += 1
+        elif status == "skipped":
+            summary["skipped"] += 1
+        elif status == "unsupported":
+            summary["unsupported"] += 1
+        else:
+            summary["errors"] += 1
     return summary
 
 
@@ -115,6 +146,7 @@ def build_dashboard_summary(report: dict[str, Any]) -> dict[str, Any]:
     return {
         "hostname": system.get("hostname", "Unknown"),
         "platform": system.get("operating_system", "Unknown"),
+        "collection": _collection_summary(report.get("collection_status")),
         "processes_total": len(processes),
         "listening_ports_total": len(listeners),
         "wildcard_listeners": wildcard_listeners,
