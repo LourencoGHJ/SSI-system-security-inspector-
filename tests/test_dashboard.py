@@ -308,6 +308,29 @@ def test_dashboard_rejects_cross_origin_scan_request():
         server_thread.join(timeout=2)
 
 
+
+
+def test_dashboard_rejects_scan_request_without_origin_header():
+    state = DashboardState(interval_seconds=60, scanner=sample_report)
+    server = create_dashboard_server("127.0.0.1", 0, state)
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    base_url = f"http://127.0.0.1:{server.server_port}"
+
+    try:
+        request = Request(
+            f"{base_url}/api/scan",
+            data=b"",
+            method="POST",
+        )
+        with pytest.raises(HTTPError) as error:
+            urlopen(request)
+        assert error.value.code == 403
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=2)
+
 def test_dashboard_server_refuses_non_loopback_bind():
     state = DashboardState(interval_seconds=60, scanner=sample_report)
     with pytest.raises(ValueError, match="loopback"):
