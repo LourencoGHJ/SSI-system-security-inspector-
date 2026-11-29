@@ -264,3 +264,17 @@ def test_generate_report_marks_windows_features_unsupported_on_linux(
 
     assert len(report["security_findings"]) == 1
     assert report["security_findings"][0]["rule_id"] == "SSI-001"
+
+
+
+def test_collect_report_returns_snapshot_without_writing_files(
+    monkeypatch,
+    tmp_path,
+):
+    mock_system_data(monkeypatch)
+
+    report = report_generator.collect_report()
+
+    assert report["system"]["hostname"] == "test-pc"
+    assert report["services"]
+    assert not list(tmp_path.iterdir())
