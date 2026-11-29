@@ -85,6 +85,31 @@ def _collect_inventory_component(
     return result
 
 
+def _mark_partial_from_dependency(
+    name: str,
+    dependency_name: str,
+    status: dict[str, dict[str, Any]],
+) -> None:
+    """Propagate an incomplete inventory to analyses based on that inventory."""
+    dependency = status.get(dependency_name, {})
+    component = status.get(name, {})
+    if (
+        dependency.get("partial") is not True
+        or component.get("status") != "success"
+    ):
+        return
+
+    skipped_items = dependency.get("skipped_items", 0)
+    component.update({
+        "partial": True,
+        "skipped_items": skipped_items,
+        "message": (
+            f"Analysis covers only the available {dependency_name} inventory; "
+            f"{skipped_items} item(s) were omitted during collection."
+        ),
+    })
+
+
 def _mark_unsupported(
     name: str,
     reason: str,
@@ -162,6 +187,16 @@ def collect_report() -> dict[str, Any]:
                 [],
                 collection_status,
             )
+            _mark_partial_from_dependency(
+                "service_directory_permissions",
+                "services",
+                collection_status,
+            )
+            _mark_partial_from_dependency(
+                "service_file_permissions",
+                "services",
+                collection_status,
+            )
         else:
             reason = "Skipped because Windows service enumeration failed."
             _mark_skipped(
@@ -215,6 +250,11 @@ def collect_report() -> dict[str, Any]:
             collection_status,
         )
         findings.extend(service_findings)
+        _mark_partial_from_dependency(
+            "ssi_002_detection",
+            "services",
+            collection_status,
+        )
     elif not is_windows:
         _mark_unsupported(
             "ssi_002_detection",
