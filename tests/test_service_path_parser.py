@@ -36,6 +36,10 @@ def test_extracts_unambiguous_executable_directory(binary_path, expected):
         "   ",
         None,
         '"C:\\Program Files\\Vendor\\service.exe --service',
+        r"\\server\share\service.exe",
+        r"\\?\C:\Windows\System32\service.exe",
+        r"\Windows\System32\service.exe",
+        r"C:service.exe",
     ],
 )
 def test_rejects_ambiguous_or_invalid_paths(binary_path):
@@ -79,11 +83,21 @@ def test_extracts_unambiguous_executable_path(binary_path, expected):
         "",
         None,
         r"%SystemRoot%\System32\service.exe",
+        r"\\server\share\service.exe",
+        r"\\?\C:\Windows\System32\service.exe",
+        r"\Windows\System32\service.exe",
+        r"C:service.exe",
     ],
 )
 def test_rejects_ambiguous_executable_path(binary_path):
     assert get_service_executable_path(binary_path) is None
 
+
+def test_rejects_actual_nul_character_in_service_path():
+    command = "C:\\Windows\\System32\\service.exe\x00 --service"
+
+    assert get_service_executable_path(command) is None
+    assert get_service_executable_directory(command) is None
 
 
 def test_allows_environment_variables_in_arguments_after_quoted_executable():
