@@ -1,6 +1,9 @@
 import psutil
 
-from system_inspector.service_inspector import get_windows_services
+from system_inspector.service_inspector import (
+    collect_windows_services,
+    get_windows_services,
+)
 
 
 class FakeService:
@@ -102,3 +105,20 @@ def test_service_inspector_handles_unsupported_platform(monkeypatch):
     monkeypatch.delattr(psutil, "win_service_iter", raising=False)
 
     assert get_windows_services() == []
+
+def test_service_inspector_reports_skipped_inventory_items(monkeypatch):
+    class InaccessibleService:
+        def name(self):
+            raise psutil.AccessDenied()
+
+    monkeypatch.setattr(
+        psutil,
+        "win_service_iter",
+        lambda: [FakeService(), InaccessibleService()],
+        raising=False,
+    )
+
+    services, skipped_items = collect_windows_services()
+
+    assert [service["name"] for service in services] == ["ExampleService"]
+    assert skipped_items == 1
