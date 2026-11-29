@@ -19,6 +19,16 @@ $results = @(
         $path = [string]$target
 
         try {
+            # UNC paths are rejected by the Python parser. Also reject mapped
+            # network drives here, before Get-Acl can contact a remote server.
+            $driveRoot = [System.IO.Path]::GetPathRoot($path)
+            if (-not [string]::IsNullOrWhiteSpace($driveRoot)) {
+                $driveInfo = [System.IO.DriveInfo]::new($driveRoot)
+                if ($driveInfo.DriveType -eq [System.IO.DriveType]::Network) {
+                    throw 'Network drive ACL targets are not inspected.'
+                }
+            }
+
             $acl = Get-Acl -LiteralPath $path -ErrorAction Stop
             $rules = @(
                 foreach ($rule in $acl.Access) {
