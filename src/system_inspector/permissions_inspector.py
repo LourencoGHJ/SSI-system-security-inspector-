@@ -1,12 +1,10 @@
 """Collect Windows filesystem ACLs in bounded PowerShell batches."""
 
-from __future__ import annotations
-
 import json
 import os
 import shutil
 import subprocess
-from typing import Any
+import typing
 
 
 _MAX_PATHS_PER_BATCH = 64
@@ -67,7 +65,7 @@ ConvertTo-Json -InputObject $results -Depth 6 -Compress
 """
 
 
-def _error_result(path: str, message: str) -> dict[str, Any]:
+def _error_result(path: str, message: str) -> dict[str, typing.Any]:
     return {"path": path, "status": "error", "error": message}
 
 
