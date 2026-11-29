@@ -134,6 +134,18 @@ def test_dashboard_state_runs_initial_and_requested_scans():
         state.stop()
 
 
+
+
+def test_dashboard_state_accepts_only_one_queued_scan_request():
+    state = DashboardState(interval_seconds=60, scanner=sample_report)
+    state._state["scan_status"] = "ready"
+
+    assert state.request_scan() is True
+    assert state.public_state()["scan_status"] == "queued"
+    assert state.request_scan() is False
+    state.stop()
+
+
 def test_dashboard_state_prevents_overlapping_scans():
     scan_started = threading.Event()
     release_scan = threading.Event()
@@ -175,6 +187,29 @@ def test_dashboard_state_preserves_last_good_report_after_failure():
     finally:
         state.stop()
 
+
+
+
+def test_dashboard_response_ignores_client_disconnect_during_write():
+    from system_inspector.dashboard import DashboardRequestHandler
+
+    class BrokenWriter:
+        def write(self, body):
+            raise BrokenPipeError("browser disconnected")
+
+    class FakeHandler:
+        command = "GET"
+        wfile = BrokenWriter()
+        send_response = lambda self, status: None
+        send_header = lambda self, name, value: None
+        end_headers = lambda self: None
+
+    DashboardRequestHandler._send_bytes(
+        FakeHandler(),
+        200,
+        b"test",
+        "text/plain",
+    )
 
 def test_dashboard_server_exposes_local_health_state_report_and_assets():
     state = DashboardState(interval_seconds=60, scanner=sample_report)
