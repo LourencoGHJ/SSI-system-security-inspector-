@@ -15,6 +15,10 @@ The dashboard is an overview of completed inspections. It is not a packet captur
 
 Findings are evidence for review, not proof of exploitability. A wildcard listener is not necessarily externally reachable. ACL entries do not establish effective access for a user or process.
 
+The report also inventories UDP-bound endpoints separately from TCP listeners. UDP does not have a TCP-like LISTEN state, and a bound UDP socket is not proof that the process accepts remote datagrams or is reachable.
+
+On Windows, SSI records the firewall profiles, active network categories and enabled inbound Allow rules from the ActiveStore. This is configuration evidence only: SSI does not claim that a particular port is reachable or blocked until all applicable rule conditions and network paths have been evaluated.
+
 ## Requirements
 
 - Windows 10 or Windows 11 for the Windows service and ACL checks.
@@ -71,7 +75,8 @@ The server binds exclusively to loopback (127.0.0.1 or localhost). It does not e
 The JSON report contains:
 
 - Host and Python environment information.
-- Running processes and TCP listening sockets visible to the current user.
+- Running processes, TCP listening sockets and UDP-bound endpoints visible to the current user.
+- Windows Firewall profiles, active network profiles and enabled inbound Allow rules, when available.
 - Windows service configuration, when running on Windows.
 - Service executable directory ACL analysis (SSI-003).
 - Service executable file ACL analysis (SSI-004).
@@ -98,9 +103,13 @@ The path parser is deliberately conservative. Ambiguous, relative, environment-v
 
 SSI-002 uses a heuristic for malformed quotation marks; it is not a complete Windows command-line parser.
 
-### Network inspection
+### Network and firewall inspection
 
-SSI-001 reports TCP sockets in the listening state. It does not capture packets, monitor bandwidth, enumerate every established connection, or subscribe to Windows Filtering Platform events.
+SSI-001 reports TCP sockets in the listening state. UDP-bound endpoints are inventoried separately because UDP has no TCP-like listening state. A UDP endpoint is not, by itself, evidence that remote datagrams are accepted.
+
+On Windows, SSI collects firewall profile defaults, active network categories and enabled inbound Allow rules from the ActiveStore. The current report does not yet calculate effective reachability for each socket. Rule matching may depend on profile, protocol, port ranges, local and remote addresses, application, service, interface, IPsec policy and other Windows Filtering Platform conditions. Therefore, a wildcard binding plus a firewall default action must not be presented as a confirmed exposure or confirmed block.
+
+SSI does not capture packets, monitor bandwidth, enumerate every established connection, or subscribe to Windows Filtering Platform events.
 
 ### Dashboard
 
