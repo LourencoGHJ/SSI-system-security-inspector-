@@ -249,7 +249,6 @@ class DashboardState:
                     )
 
 
-
 class DashboardHTTPServer(ThreadingHTTPServer):
     """Threaded HTTP server bound to the local machine only."""
 
@@ -388,7 +387,8 @@ def create_dashboard_server(
 ) -> DashboardHTTPServer:
     """Create the local-only dashboard server."""
     try:
-        is_loopback = ipaddress.ip_address(host).is_loopback
+        address = ipaddress.ip_address(host)
+        is_loopback = address.version == 4 and address.is_loopback
     except ValueError:
         is_loopback = host.lower() == "localhost"
 
