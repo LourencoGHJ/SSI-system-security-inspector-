@@ -58,7 +58,14 @@ def main(argv: list[str] | None = None) -> int:
         print("System inspection completed.")
         print(f"Hostname: {report['system']['hostname']}")
         print(f"Processes: {len(report['processes'])}")
-        print(f"Listening ports: {len(report['listening_ports'])}")
+        print(f"TCP listening ports: {len(report['listening_ports'])}")
+        print(f"UDP bound endpoints: {len(report.get('udp_endpoints', []))}")
+        firewall = report.get("firewall", {})
+        print(
+            "Firewall evidence: "
+            f"{len(firewall.get('profiles', []))} profiles, "
+            f"{len(firewall.get('inbound_allow_rules', []))} inbound allow rules"
+        )
         print(f"Security findings: {len(report.get('security_findings', []))}")
         statuses = report.get("collection_status", {})
         errors = sum(
@@ -73,9 +80,19 @@ def main(argv: list[str] | None = None) -> int:
             1 for value in statuses.values()
             if isinstance(value, dict) and value.get("partial") is True
         )
+        acl_inconclusive = sum(
+            1
+            for section in (
+                report.get("service_directory_permissions", []),
+                report.get("service_file_permissions", []),
+            )
+            if isinstance(section, list)
+            for item in section
+            if isinstance(item, dict) and item.get("status") != "success"
+        )
         print(
             f"Collection status: {errors} errors, {skipped} skipped, "
-            f"{partial} partial"
+            f"{partial} partial, {acl_inconclusive} inconclusive ACL items"
         )
         print(f"Report: {args.output.resolve()}")
         return 0
