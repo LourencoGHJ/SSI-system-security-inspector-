@@ -152,7 +152,8 @@ function renderFindings(findings) {
     const severity = document.createElement("span");
     const level = String(finding.severity || "unknown").toLowerCase();
     severity.className = `severity-label severity-${level}`;
-    severity.textContent = level;
+    const severityNames = { critical: "Crítico", high: "Alto", medium: "Médio", low: "Baixo" };
+    severity.textContent = severityNames[level] || level;
     severityCell.appendChild(severity);
     row.appendChild(severityCell);
 
@@ -201,6 +202,25 @@ function renderListeners(listeners) {
   }
 }
 
+function displayStatus(value) {
+  const labels = {
+    running: "Em execução",
+    stopped: "Parado",
+    paused: "Em pausa",
+    start_pending: "A iniciar",
+    stop_pending: "A parar",
+    success: "Sucesso",
+    error: "Erro",
+    inconclusive: "Inconclusivo",
+    automatic: "Automático",
+    manual: "Manual",
+    disabled: "Desativado",
+    boot: "Arranque",
+    system: "Sistema",
+  };
+  return labels[String(value || "").toLowerCase()] || value || "—";
+}
+
 function renderServices(services) {
   const body = document.getElementById("servicesTable");
   body.replaceChildren();
@@ -212,8 +232,8 @@ function renderServices(services) {
   for (const service of services.slice(0, 100)) {
     const row = document.createElement("tr");
     addCell(row, service.name || service.display_name);
-    addCell(row, service.status);
-    addCell(row, service.start_type);
+    addCell(row, displayStatus(service.status));
+    addCell(row, displayStatus(service.start_type));
     addCell(row, service.pid);
     body.appendChild(row);
   }
