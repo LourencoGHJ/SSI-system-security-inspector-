@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 
 
@@ -55,11 +56,16 @@ catch {
 
     environment = os.environ.copy()
     environment["SSI_TARGET_PATH"] = path
+    powershell = (
+        shutil.which("pwsh.exe")
+        or shutil.which("powershell.exe")
+        or "pwsh.exe"
+    )
 
     try:
         completed = subprocess.run(
             [
-                "pwsh.exe",
+                powershell,
                 "-NoProfile",
                 "-NonInteractive",
                 "-Command",
@@ -149,8 +155,6 @@ catch {
             }
 
     return result
-
-
 
 def get_directory_permissions(directory_path: str) -> dict:
     """Collect ACL information for a directory."""
