@@ -6,7 +6,6 @@ import json
 import os
 import shutil
 import subprocess
-from collections.abc import Iterable
 from typing import Any
 
 
@@ -119,10 +118,12 @@ def _validate_acl_result(
     return normalized_result
 
 
-def _path_batches(paths: list[str]) -> Iterable[list[str]]:
-    """Yield bounded chunks to keep environment payloads predictable."""
-    for start in range(0, len(paths), _MAX_PATHS_PER_BATCH):
-        yield paths[start : start + _MAX_PATHS_PER_BATCH]
+def _path_batches(paths: list[str]) -> list[list[str]]:
+    """Return bounded chunks to keep environment payloads predictable."""
+    return [
+        paths[start : start + _MAX_PATHS_PER_BATCH]
+        for start in range(0, len(paths), _MAX_PATHS_PER_BATCH)
+    ]
 
 
 def _collect_acl_batch(paths: list[str]) -> dict[str, dict[str, Any]]:
