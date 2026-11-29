@@ -4,7 +4,10 @@ from system_inspector.network_inspector import (
     _get_process_name,
     get_listening_ports,
 )
-from system_inspector.process_inspector import get_running_processes
+from system_inspector.process_inspector import (
+    collect_running_processes,
+    get_running_processes,
+)
 from system_inspector.system_info import get_system_info
 
 
@@ -145,3 +148,31 @@ def test_process_inspector_skips_zombie_processes(monkeypatch):
     )
 
     assert get_running_processes() == []
+
+def test_process_inspector_reports_skipped_inventory_items(monkeypatch):
+    class VisibleProcess:
+        info = {
+            "pid": 123,
+            "name": "visible.exe",
+            "username": "user",
+        }
+
+    class InaccessibleProcess:
+        @property
+        def info(self):
+            raise psutil.AccessDenied(pid=456)
+
+    monkeypatch.setattr(
+        psutil,
+        "process_iter",
+        lambda attrs: [VisibleProcess(), InaccessibleProcess()],
+    )
+
+    processes, skipped_items = collect_running_processes()
+
+    assert processes == [{
+        "pid": 123,
+        "name": "visible.exe",
+        "username": "user",
+    }]
+    assert skipped_items == 1
