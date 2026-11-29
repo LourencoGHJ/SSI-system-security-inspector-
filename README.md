@@ -49,7 +49,7 @@ The default output is reports/security-report.json. To choose another location:
 Open http://127.0.0.1:8765.
 
 - The browser refreshes dashboard state every 3 seconds.
-- A full system inspection starts at launch and repeats every 60 seconds by default.
+- A full system inspection starts at launch. After each scan completes, the next automatic scan is scheduled after the configured wait (60 seconds by default); scan duration is additional.
 - The Run scan button requests an immediate inspection.
 - Only one inspection can be queued or running at a time. Duplicate manual requests are rejected.
 - The most recent successful report remains visible if a later scan fails.
