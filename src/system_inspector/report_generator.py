@@ -24,6 +24,11 @@ def _collect_component(
     """Collect one source without aborting the rest of the inspection."""
     try:
         result = collector()
+        if not isinstance(result, type(fallback)):
+            raise TypeError(
+                f"{name} collector returned {type(result).__name__}; "
+                f"expected {type(fallback).__name__}."
+            )
     except Exception as error:
         status[name] = {
             "status": "error",
@@ -168,12 +173,14 @@ def collect_report() -> dict[str, Any]:
             collection_status,
         )
         findings.extend(service_findings)
-    else:
+    elif not is_windows:
         _mark_unsupported(
             "ssi_002_detection",
             "Windows service-path analysis is not available on this platform.",
             collection_status,
-        ) if not is_windows else _mark_skipped(
+        )
+    else:
+        _mark_skipped(
             "ssi_002_detection",
             "Skipped because Windows service enumeration failed.",
             collection_status,
