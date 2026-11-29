@@ -465,3 +465,8 @@ tbody tr:hover { background: #1b2530; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Long inventories remain readable without extending the whole page. */
+.compact-table { max-height: 360px; }
+.compact-table thead th { position: sticky; top: 0; z-index: 1; }
+table { font-variant-numeric: tabular-nums; }
