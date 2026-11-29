@@ -77,6 +77,29 @@
             <small id="metricServicesNote">—</small>
           </article>
         </div>
+
+        <div class="metric-grid network-metric-grid">
+          <article class="metric-card">
+            <span class="metric-label">Endpoints UDP</span>
+            <strong id="metricUdp" class="metric-value">—</strong>
+            <small id="metricUdpNote">—</small>
+          </article>
+          <article class="metric-card">
+            <span class="metric-label">Perfis de Firewall ativos</span>
+            <strong id="metricFirewallProfiles" class="metric-value">—</strong>
+            <small id="metricFirewallNote">—</small>
+          </article>
+          <article class="metric-card">
+            <span class="metric-label">Regras Allow de entrada</span>
+            <strong id="metricFirewallRules" class="metric-value">—</strong>
+            <small id="metricFirewallRulesNote">Regras ativas no ActiveStore</small>
+          </article>
+          <article class="metric-card">
+            <span class="metric-label">Sockets UDP wildcard</span>
+            <strong id="metricUdpWildcard" class="metric-value">—</strong>
+            <small>Não equivale a acessibilidade remota</small>
+          </article>
+        </div>
       </section>
 
       <section class="section-block">
@@ -137,6 +160,61 @@
             <table>
               <thead><tr><th>Serviço</th><th>Estado</th><th>Arranque</th><th>PID</th></tr></thead>
               <tbody id="servicesTable"><tr><td colspan="4" class="empty-cell">Sem dados disponíveis.</td></tr></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+
+      <section class="section-block">
+        <div class="section-heading">
+          <h2>Contexto de rede e Firewall</h2>
+          <span id="firewallEvidenceStatus" class="muted-label">—</span>
+        </div>
+        <p class="section-description">
+          Perfis e regras Allow são evidência de configuração; a presença de uma regra não confirma, isoladamente, a acessibilidade efetiva de uma porta.
+        </p>
+        <div class="two-column">
+          <article class="panel">
+            <div class="panel-heading"><h3>Perfis da Firewall</h3></div>
+            <div class="table-wrap compact-table">
+              <table>
+                <thead><tr><th>Perfil</th><th>Estado</th><th>Entrada por defeito</th><th>Saída por defeito</th></tr></thead>
+                <tbody id="firewallProfilesTable"><tr><td colspan="4" class="empty-cell">Sem dados disponíveis.</td></tr></tbody>
+              </table>
+            </div>
+          </article>
+          <article class="panel">
+            <div class="panel-heading"><h3>Perfis de rede ativos</h3></div>
+            <div class="table-wrap compact-table">
+              <table>
+                <thead><tr><th>Interface</th><th>Categoria</th><th>IPv4</th><th>IPv6</th></tr></thead>
+                <tbody id="networkProfilesTable"><tr><td colspan="4" class="empty-cell">Sem dados disponíveis.</td></tr></tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+        <article class="panel section-panel-gap">
+          <div class="panel-heading"><h3>Regras Allow de entrada ativas</h3></div>
+          <div class="table-wrap compact-table">
+            <table>
+              <thead><tr><th>Regra</th><th>Perfil</th><th>Protocolo</th><th>Portas locais</th><th>Endereços remotos</th><th>Programa / serviço</th></tr></thead>
+              <tbody id="firewallRulesTable"><tr><td colspan="6" class="empty-cell">Sem dados disponíveis.</td></tr></tbody>
+            </table>
+          </div>
+        </article>
+        <article class="panel section-panel-gap">
+          <div class="panel-heading">
+            <h3>Endpoints UDP associados</h3>
+            <span id="udpEndpointCount" class="count-tag">—</span>
+          </div>
+          <p class="section-description">
+            UDP não tem estado TCP LISTEN. Um endpoint associado não prova que a aplicação aceita datagramas remotos.
+          </p>
+          <div class="table-wrap compact-table">
+            <table>
+              <thead><tr><th>Endereço local</th><th>Porta</th><th>Processo</th><th>PID</th></tr></thead>
+              <tbody id="udpEndpointsTable"><tr><td colspan="4" class="empty-cell">Sem dados disponíveis.</td></tr></tbody>
             </table>
           </div>
         </article>
