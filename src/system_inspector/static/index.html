@@ -80,6 +80,21 @@
       </section>
 
       <section class="section-block">
+        <div class="section-heading">
+          <h2>Estado das fontes</h2>
+          <span id="collectionSummary" class="muted-label">—</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Componente</th><th>Estado</th><th>Detalhe</th></tr></thead>
+            <tbody id="collectionStatusTable">
+              <tr><td colspan="3" class="empty-cell">Sem estado de recolha disponível.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section-block">
         <div class="section-heading section-heading-wrap">
           <div>
             <h2>Findings de segurança</h2>
@@ -173,8 +188,8 @@
         </div>
         <div class="table-wrap acl-table">
           <table>
-            <thead><tr><th>Objeto</th><th>Serviço</th><th>Estado</th><th>Avaliação</th><th>ACE potenciais</th><th>ACE privilegiadas</th><th>ACE Deny</th></tr></thead>
-            <tbody id="aclTable"><tr><td colspan="7" class="empty-cell">Sem resultados ACL.</td></tr></tbody>
+            <thead><tr><th>Objeto</th><th>Serviço</th><th>Estado</th><th>Avaliação</th><th>ACE potenciais</th><th>ACE privilegiadas</th><th>ACE Deny</th><th>ACE por resolver</th></tr></thead>
+            <tbody id="aclTable"><tr><td colspan="8" class="empty-cell">Sem resultados ACL.</td></tr></tbody>
           </table>
         </div>
         <p class="footnote">Uma ACE de escrita potencial não confirma acesso efetivo por utilizadores não privilegiados. A análise não resolve associação a grupos, tokens de acesso ou a decisão completa de autorização do Windows.</p>
