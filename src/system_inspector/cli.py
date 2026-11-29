@@ -38,7 +38,7 @@ def create_parser() -> argparse.ArgumentParser:
         "--interval",
         type=int,
         default=60,
-        help="Automatic full scan interval in seconds (minimum: 15).",
+        help="Wait time after each completed scan before the next automatic scan (minimum: 15 seconds).",
     )
 
     return parser
