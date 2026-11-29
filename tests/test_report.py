@@ -30,6 +30,34 @@ def mock_system_data(
         lambda: listening_ports or [],
     )
     monkeypatch.setattr(
+        report_generator.network_inspector,
+        "get_udp_endpoints",
+        lambda: [{
+            "address": "127.0.0.1",
+            "port": 5353,
+            "pid": 123,
+            "process_name": "example.exe",
+            "endpoint_type": "udp_bound_socket",
+        }],
+    )
+    monkeypatch.setattr(
+        report_generator.firewall_inspector,
+        "get_firewall_snapshot",
+        lambda: {
+            "profiles": [{
+                "name": "Public",
+                "enabled": True,
+                "default_inbound_action": "Block",
+            }],
+            "network_profiles": [{
+                "interface_alias": "Ethernet",
+                "network_category": "Public",
+            }],
+            "inbound_allow_rules": [],
+            "rule_correlation": {"status": "not_performed"},
+        },
+    )
+    monkeypatch.setattr(
         report_generator.service_inspector,
         "collect_windows_services",
         lambda: ([{
@@ -76,17 +104,21 @@ def test_generate_report_contains_expected_sections(monkeypatch, tmp_path):
         "system",
         "processes",
         "listening_ports",
+        "udp_endpoints",
+        "firewall",
         "services",
         "service_directory_permissions",
         "service_file_permissions",
         "security_findings",
     }
-    assert report["schema_version"] == 1
+    assert report["schema_version"] == 2
     assert report["collection_status"]["system"]["status"] == "success"
     assert report["collection_status"]["listening_ports"]["status"] == "success"
     assert report["system"]["hostname"] == "test-pc"
     assert len(report["processes"]) == 1
     assert len(report["listening_ports"]) == 1
+    assert len(report["udp_endpoints"]) == 1
+    assert report["firewall"]["profiles"][0]["name"] == "Public"
     assert len(report["services"]) == 1
     assert report["services"][0]["name"] == "ExampleService"
     assert report["services"][0]["username"] == "LocalSystem"
@@ -263,6 +295,7 @@ def test_generate_report_marks_windows_features_unsupported_on_linux(
         "ssi_002_unquoted_service_paths",
         "ssi_003_service_directory_permissions",
         "ssi_004_service_file_permissions",
+        "windows_firewall_inspection",
     ):
         assert report["platform_support"][feature]["supported"] is False
         assert report["platform_support"][feature]["reason"]
@@ -333,6 +366,7 @@ def test_collect_report_marks_unsupported_windows_components_on_linux(
     report = report_generator.collect_report()
 
     assert report["collection_status"]["services"]["status"] == "unsupported"
+    assert report["collection_status"]["firewall"]["status"] == "unsupported"
     assert report["collection_status"]["service_directory_permissions"]["status"] == "unsupported"
     assert report["collection_status"]["service_file_permissions"]["status"] == "unsupported"
     assert report["collection_status"]["ssi_002_detection"]["status"] == "unsupported"
@@ -385,3 +419,33 @@ def test_collect_report_records_partial_process_and_service_inventories(
         assert report["collection_status"][component]["partial"] is True
         assert report["collection_status"][component]["skipped_items"] == 1
         assert "available services inventory" in report["collection_status"][component]["message"]
+
+
+def test_collect_report_preserves_udp_and_firewall_collection_errors(monkeypatch):
+    mock_system_data(monkeypatch)
+
+    def fail_udp_collection():
+        raise PermissionError("UDP table access denied.")
+
+    def fail_firewall_collection():
+        raise RuntimeError("NetSecurity module unavailable.")
+
+    monkeypatch.setattr(
+        report_generator.network_inspector,
+        "get_udp_endpoints",
+        fail_udp_collection,
+    )
+    monkeypatch.setattr(
+        report_generator.firewall_inspector,
+        "get_firewall_snapshot",
+        fail_firewall_collection,
+    )
+
+    report = report_generator.collect_report()
+
+    assert report["udp_endpoints"] == []
+    assert report["collection_status"]["udp_endpoints"]["status"] == "error"
+    assert report["collection_status"]["udp_endpoints"]["error_type"] == "PermissionError"
+    assert report["firewall"]["profiles"] == []
+    assert report["collection_status"]["firewall"]["status"] == "error"
+    assert report["collection_status"]["firewall"]["error_type"] == "RuntimeError"
