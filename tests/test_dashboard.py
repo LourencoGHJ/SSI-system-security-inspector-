@@ -50,11 +50,21 @@ def sample_report():
             {
                 "status": "success",
                 "analysis": {
+                    "assessment": "potential_write_permissions_detected",
                     "potential_write_aces": [{}],
                     "privileged_write_aces": [],
                     "deny_write_aces": [],
                 },
-            }
+            },
+            {
+                "status": "success",
+                "analysis": {
+                    "assessment": "inconclusive",
+                    "potential_write_aces": [],
+                    "privileged_write_aces": [],
+                    "deny_write_aces": [],
+                },
+            },
         ],
         "service_file_permissions": [
             {
@@ -87,6 +97,7 @@ def test_build_dashboard_summary_counts_system_evidence():
     assert summary["findings_total"] == 2
     assert summary["findings_by_severity"] == {"low": 1, "medium": 1}
     assert summary["directory_acl"]["potential_write_aces"] == 1
+    assert summary["directory_acl"]["inconclusive"] == 1
     assert summary["file_acl"]["inconclusive"] == 1
 
 
