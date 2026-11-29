@@ -42,6 +42,7 @@ def _inconclusive_result(reason):
         "potential_write_aces": [],
         "privileged_write_aces": [],
         "deny_write_aces": [],
+        "unresolved_write_aces": [],
         "unresolved_aces": 0,
         "effective_access_confirmed": False,
     }
@@ -77,6 +78,7 @@ def analyze_filesystem_acl(acl_data: dict, object_type: str = "directory") -> di
     potential_write_aces = []
     privileged_write_aces = []
     deny_write_aces = []
+    unresolved_write_aces = []
     unresolved_aces = 0
 
     for rule in access_rules:
@@ -129,6 +131,12 @@ def analyze_filesystem_acl(acl_data: dict, object_type: str = "directory") -> di
             else None
         )
 
+        if not normalized_sid:
+            # A write ACE with an unresolved identity is evidence to retain,
+            # but it must not be classified as a non-privileged principal.
+            unresolved_write_aces.append(evidence)
+            continue
+
         if normalized_sid in PRIVILEGED_SIDS:
             privileged_write_aces.append(evidence)
         else:
@@ -149,6 +157,7 @@ def analyze_filesystem_acl(acl_data: dict, object_type: str = "directory") -> di
         "potential_write_aces": potential_write_aces,
         "privileged_write_aces": privileged_write_aces,
         "deny_write_aces": deny_write_aces,
+        "unresolved_write_aces": unresolved_write_aces,
         "unresolved_aces": unresolved_aces,
         "effective_access_confirmed": False,
     }
