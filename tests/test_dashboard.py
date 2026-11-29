@@ -186,7 +186,9 @@ def test_dashboard_server_exposes_local_health_state_report_and_assets():
 
         page = urlopen(base_url).read().decode("utf-8")
         app = urlopen(f"{base_url}/assets/app.js").read().decode("utf-8")
-        assert "System Security Inspector" in page
+        assert "SSI | Estado do sistema" in page
+        assert 'class="topbar"' not in page
+        assert 'Local security overview' not in page
         assert 'id="processesTable"' in page
         assert 'id="aclTable"' in page
         assert "POLL_INTERVAL_MS = 3000" in app
