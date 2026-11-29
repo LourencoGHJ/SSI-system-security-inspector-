@@ -462,7 +462,7 @@ def run_dashboard(port: int = 8765, interval_seconds: int = 60) -> None:
     state.start()
 
     print(f"SSI Dashboard: http://127.0.0.1:{server.server_port}")
-    print(f"Read-only inspection; automatic scan every {interval_seconds} seconds.")
+    print(f"Read-only inspection; next automatic scan is scheduled {interval_seconds} seconds after each completed scan.")
     print("Press Ctrl+C to stop.")
 
     try:
