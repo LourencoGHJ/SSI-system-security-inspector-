@@ -240,6 +240,9 @@ h3 { margin: 0; font-size: 13px; font-weight: 600; }
   gap: 10px;
 }
 
+.network-metric-grid { margin-top: 10px; }
+.section-panel-gap { margin-top: 12px; }
+
 .metric-card {
   min-height: 103px;
   padding: 13px 14px;
