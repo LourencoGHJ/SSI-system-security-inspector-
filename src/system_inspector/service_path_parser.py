@@ -23,7 +23,7 @@ def get_service_executable_path(binary_path: str) -> str | None:
 
     value = binary_path.strip()
 
-    if not value or "%" in value:
+    if not value or "\\x00" in value:
         return None
 
     quoted_match = QUOTED_EXECUTABLE_PATTERN.match(value)
@@ -38,7 +38,7 @@ def get_service_executable_path(binary_path: str) -> str | None:
 
         executable_path = unquoted_match.group("executable")
 
-    if not ntpath.isabs(executable_path):
+    if "%" in executable_path or not ntpath.isabs(executable_path):
         return None
 
     return executable_path
