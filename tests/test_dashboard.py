@@ -16,6 +16,11 @@ from system_inspector.dashboard import (
 def sample_report():
     return {
         "generated_at": "2026-11-29T12:00:00+00:00",
+        "collection_status": {
+            "processes": {"status": "success"},
+            "services": {"status": "error", "message": "Access denied."},
+            "service_acl": {"status": "skipped", "reason": "Services unavailable."},
+        },
         "system": {
             "hostname": "test-host",
             "operating_system": "Windows",
@@ -54,6 +59,7 @@ def sample_report():
                     "potential_write_aces": [{}],
                     "privileged_write_aces": [],
                     "deny_write_aces": [],
+                    "unresolved_write_aces": [{}],
                 },
             },
             {
@@ -89,6 +95,13 @@ def test_build_dashboard_summary_counts_system_evidence():
 
     assert summary["hostname"] == "test-host"
     assert summary["platform"] == "Windows"
+    assert summary["collection"] == {
+        "total": 3,
+        "successful": 1,
+        "errors": 1,
+        "skipped": 1,
+        "unsupported": 0,
+    }
     assert summary["processes_total"] == 2
     assert summary["listening_ports_total"] == 2
     assert summary["wildcard_listeners"] == 1
@@ -97,6 +110,7 @@ def test_build_dashboard_summary_counts_system_evidence():
     assert summary["findings_total"] == 2
     assert summary["findings_by_severity"] == {"low": 1, "medium": 1}
     assert summary["directory_acl"]["potential_write_aces"] == 1
+    assert summary["directory_acl"]["unresolved_write_aces"] == 1
     assert summary["directory_acl"]["inconclusive"] == 1
     assert summary["file_acl"]["inconclusive"] == 1
 
