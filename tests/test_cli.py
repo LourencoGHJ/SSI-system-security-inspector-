@@ -11,6 +11,10 @@ def test_scan_command_generates_report(monkeypatch, tmp_path, capsys):
             "system": {"hostname": "test-pc"},
             "processes": [{}, {}],
             "listening_ports": [{}],
+            "collection_status": {
+                "processes": {"status": "success"},
+                "listening_ports": {"status": "success"},
+            },
         },
     )
 
@@ -21,6 +25,7 @@ def test_scan_command_generates_report(monkeypatch, tmp_path, capsys):
     assert "Hostname: test-pc" in output
     assert "Processes: 2" in output
     assert "Listening ports: 1" in output
+    assert "Collection status: 0 errors, 0 skipped" in output
 
 
 def test_scan_command_handles_output_errors(monkeypatch, capsys):
