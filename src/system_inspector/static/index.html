@@ -4,47 +4,32 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>SSI | System Security Inspector</title>
+  <meta name="theme-color" content="#11161d">
+  <title>SSI | Estado do sistema</title>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/app.js" defer></script>
 </head>
 <body>
-  <header class="topbar">
-    <a class="brand" href="/" aria-label="SSI Dashboard">
-      <span class="brand-mark">SSI</span>
-      <span class="brand-copy">
-        <strong>System Security Inspector</strong>
-        <small>Local security overview</small>
-      </span>
-    </a>
-    <div class="topbar-status">
-      <span class="local-indicator"></span>
-      <span>LOCAL · READ ONLY</span>
-    </div>
-  </header>
-
   <main class="page-shell">
-    <section class="page-heading">
+    <header class="page-heading">
       <div>
-        <p class="eyebrow">WINDOWS SECURITY INSPECTION</p>
-        <h1>System overview</h1>
-        <p class="page-subtitle">A current snapshot of processes, network listeners, Windows services and filesystem permissions.</p>
+        <h1>Estado do sistema</h1>
+        <p class="page-subtitle">Inspeção local de processos, sockets TCP, serviços Windows e permissões.</p>
       </div>
       <div class="heading-actions">
         <span id="connectionStatus" class="connection-status"><span class="pulse"></span> A ligar</span>
         <button id="scanButton" class="button button-primary" type="button">
-          <span class="button-icon">↻</span>
-          <span id="scanButtonText">Run scan</span>
+          <span id="scanButtonText">Nova inspeção</span>
         </button>
       </div>
-    </section>
+    </header>
 
     <section class="scan-banner" aria-live="polite">
       <div class="scan-banner-main">
         <span id="scanStatusPill" class="status-pill status-pending">A iniciar</span>
         <div>
-          <strong id="scanHeadline">A preparar a primeira inspeção</strong>
-          <p id="scanDescription">O SSI recolhe dados em modo de leitura e mantém o último relatório disponível.</p>
+          <strong id="scanHeadline">Inspeção inicial</strong>
+          <p id="scanDescription">A recolher informação em modo de leitura.</p>
         </div>
       </div>
       <div class="scan-meta">
@@ -59,38 +44,35 @@
     <section id="loadingState" class="loading-panel">
       <div class="loader"></div>
       <div>
-        <strong>A recolher informação do sistema</strong>
-        <p>A primeira inspeção pode demorar mais tempo devido à leitura das ACL das pastas e ficheiros dos serviços.</p>
+        <strong>A recolher dados do sistema</strong>
+        <p>A primeira inspeção pode demorar devido à consulta das ACL dos serviços e respetivos executáveis.</p>
       </div>
     </section>
 
     <div id="dashboardContent" hidden>
       <section class="section-block">
         <div class="section-heading">
-          <div>
-            <p class="eyebrow">SNAPSHOT</p>
-            <h2>Inspection metrics</h2>
-          </div>
-          <span id="scanVersion" class="muted-label">Scan #—</span>
+          <h2>Resumo da inspeção</h2>
+          <span id="scanVersion" class="muted-label">Inspeção #—</span>
         </div>
         <div class="metric-grid">
-          <article class="metric-card metric-card-accent">
-            <div class="metric-top"><span>Security findings</span><span class="metric-symbol">!</span></div>
+          <article class="metric-card">
+            <span class="metric-label">Findings</span>
             <strong id="metricFindings" class="metric-value">—</strong>
-            <small id="metricFindingsNote">Resultados das regras SSI</small>
+            <small id="metricFindingsNote">Regras SSI</small>
           </article>
           <article class="metric-card">
-            <div class="metric-top"><span>Listening ports</span><span class="metric-symbol">⌁</span></div>
+            <span class="metric-label">Portas em escuta</span>
             <strong id="metricPorts" class="metric-value">—</strong>
             <small id="metricWildcardNote">—</small>
           </article>
           <article class="metric-card">
-            <div class="metric-top"><span>Running processes</span><span class="metric-symbol">▦</span></div>
+            <span class="metric-label">Processos</span>
             <strong id="metricProcesses" class="metric-value">—</strong>
-            <small>Processos visíveis ao utilizador atual</small>
+            <small>Visíveis ao utilizador atual</small>
           </article>
           <article class="metric-card">
-            <div class="metric-top"><span>Windows services</span><span class="metric-symbol">⚙</span></div>
+            <span class="metric-label">Serviços Windows</span>
             <strong id="metricServices" class="metric-value">—</strong>
             <small id="metricServicesNote">—</small>
           </article>
@@ -98,21 +80,20 @@
       </section>
 
       <section class="section-block">
-        <div class="section-heading">
+        <div class="section-heading section-heading-wrap">
           <div>
-            <p class="eyebrow">DETECTION</p>
-            <h2>Security findings</h2>
-            <p class="section-description">Each result includes evidence and a recommendation. Findings indicate conditions to review, not confirmed exploitability.</p>
+            <h2>Findings de segurança</h2>
+            <p class="section-description">Resultados das regras implementadas, acompanhados pela evidência recolhida.</p>
           </div>
           <div id="severitySummary" class="severity-summary"></div>
         </div>
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>Rule</th><th>Severity</th><th>Finding</th><th>Evidence</th><th>Recommendation</th></tr>
+              <tr><th>Regra</th><th>Nível</th><th>Deteção</th><th>Evidência</th><th>Recomendação</th></tr>
             </thead>
             <tbody id="findingsTable">
-              <tr><td colspan="5" class="empty-cell">No report available.</td></tr>
+              <tr><td colspan="5" class="empty-cell">Sem relatório disponível.</td></tr>
             </tbody>
           </table>
         </div>
@@ -121,26 +102,26 @@
       <section class="two-column section-block">
         <article class="panel">
           <div class="panel-heading">
-            <div><p class="eyebrow">NETWORK</p><h2>Listening ports</h2></div>
+            <h2>Portas TCP em escuta</h2>
             <span id="listenerCount" class="count-tag">—</span>
           </div>
           <div class="table-wrap compact-table">
             <table>
-              <thead><tr><th>Local address</th><th>Port</th><th>Process</th><th>PID</th></tr></thead>
-              <tbody id="listenersTable"><tr><td colspan="4" class="empty-cell">No report available.</td></tr></tbody>
+              <thead><tr><th>Endereço local</th><th>Porta</th><th>Processo</th><th>PID</th></tr></thead>
+              <tbody id="listenersTable"><tr><td colspan="4" class="empty-cell">Sem dados disponíveis.</td></tr></tbody>
             </table>
           </div>
         </article>
 
         <article class="panel">
           <div class="panel-heading">
-            <div><p class="eyebrow">WINDOWS</p><h2>Service inventory</h2></div>
+            <h2>Serviços Windows</h2>
             <span id="serviceCount" class="count-tag">—</span>
           </div>
           <div class="table-wrap compact-table">
             <table>
-              <thead><tr><th>Service</th><th>Status</th><th>Start type</th><th>PID</th></tr></thead>
-              <tbody id="servicesTable"><tr><td colspan="4" class="empty-cell">No report available.</td></tr></tbody>
+              <thead><tr><th>Serviço</th><th>Estado</th><th>Arranque</th><th>PID</th></tr></thead>
+              <tbody id="servicesTable"><tr><td colspan="4" class="empty-cell">Sem dados disponíveis.</td></tr></tbody>
             </table>
           </div>
         </article>
@@ -148,70 +129,75 @@
 
       <section class="section-block panel">
         <div class="panel-heading">
-          <div><p class="eyebrow">PROCESSES</p><h2>Running processes</h2></div>
+          <h2>Processos em execução</h2>
           <span id="processCount" class="count-tag">—</span>
         </div>
         <div class="table-wrap compact-table">
           <table>
-            <thead><tr><th>PID</th><th>Process</th><th>Username</th></tr></thead>
-            <tbody id="processesTable"><tr><td colspan="3" class="empty-cell">No report available.</td></tr></tbody>
+            <thead><tr><th>PID</th><th>Processo</th><th>Utilizador</th></tr></thead>
+            <tbody id="processesTable"><tr><td colspan="3" class="empty-cell">Sem dados disponíveis.</td></tr></tbody>
           </table>
         </div>
       </section>
 
       <section class="section-block">
-        <div class="section-heading">
+        <div class="section-heading section-heading-wrap">
           <div>
-            <p class="eyebrow">ACCESS CONTROL</p>
-            <h2>Filesystem permission review</h2>
-            <p class="section-description">ACL entries are evidence for review. SSI does not calculate effective access or claim exploitability.</p>
+            <h2>Permissões dos serviços</h2>
+            <p class="section-description">Análise das ACL das pastas e dos ficheiros executáveis associados aos serviços Windows.</p>
           </div>
         </div>
         <div class="permission-grid">
           <article class="permission-card">
-            <div class="permission-heading"><span class="permission-icon">DIR</span><div><h3>Service directories</h3><p>SSI-003</p></div></div>
+            <div class="permission-heading">
+              <span class="permission-code">DIR</span>
+              <div><h3>Pastas dos executáveis</h3><span>SSI-003</span></div>
+            </div>
             <div class="permission-numbers">
-              <div><strong id="dirTotal">—</strong><span>Checked</span></div>
-              <div><strong id="dirPotential">—</strong><span>Potential write ACEs</span></div>
-              <div><strong id="dirUnresolved">—</strong><span>Inconclusive</span></div>
+              <div><strong id="dirTotal">—</strong><span>Analisadas</span></div>
+              <div><strong id="dirPotential">—</strong><span>ACE de escrita potenciais</span></div>
+              <div><strong id="dirUnresolved">—</strong><span>Inconclusivas</span></div>
             </div>
           </article>
           <article class="permission-card">
-            <div class="permission-heading"><span class="permission-icon">EXE</span><div><h3>Service executables</h3><p>SSI-004</p></div></div>
+            <div class="permission-heading">
+              <span class="permission-code">EXE</span>
+              <div><h3>Ficheiros executáveis</h3><span>SSI-004</span></div>
+            </div>
             <div class="permission-numbers">
-              <div><strong id="fileTotal">—</strong><span>Checked</span></div>
-              <div><strong id="filePotential">—</strong><span>Potential write ACEs</span></div>
-              <div><strong id="fileUnresolved">—</strong><span>Inconclusive</span></div>
+              <div><strong id="fileTotal">—</strong><span>Analisados</span></div>
+              <div><strong id="filePotential">—</strong><span>ACE de escrita potenciais</span></div>
+              <div><strong id="fileUnresolved">—</strong><span>Inconclusivas</span></div>
             </div>
           </article>
         </div>
         <div class="table-wrap acl-table">
           <table>
-            <thead><tr><th>Object</th><th>Service</th><th>Status</th><th>Assessment</th><th>Potential ACEs</th><th>Privileged ACEs</th><th>Deny ACEs</th></tr></thead>
-            <tbody id="aclTable"><tr><td colspan="7" class="empty-cell">No ACL results available.</td></tr></tbody>
+            <thead><tr><th>Objeto</th><th>Serviço</th><th>Estado</th><th>Avaliação</th><th>ACE potenciais</th><th>ACE privilegiadas</th><th>ACE Deny</th></tr></thead>
+            <tbody id="aclTable"><tr><td colspan="7" class="empty-cell">Sem resultados ACL.</td></tr></tbody>
           </table>
         </div>
-        <p class="footnote">“Potential write ACE” does not establish that a non-privileged user can effectively modify the object. Group membership, token privileges and Windows access evaluation are outside the current analysis.</p>
+        <p class="footnote">Uma ACE de escrita potencial não confirma acesso efetivo por utilizadores não privilegiados. A análise não resolve associação a grupos, tokens de acesso ou a decisão completa de autorização do Windows.</p>
       </section>
 
-      <section class="section-block system-panel">
-        <div class="section-heading">
-          <div><p class="eyebrow">HOST</p><h2>System information</h2></div>
+      <section class="section-block panel system-panel">
+        <div class="panel-heading">
+          <h2>Informação do sistema</h2>
         </div>
         <div class="system-grid">
           <div><span>Hostname</span><strong id="systemHostname">—</strong></div>
-          <div><span>Operating system</span><strong id="systemOS">—</strong></div>
-          <div><span>Release</span><strong id="systemRelease">—</strong></div>
-          <div><span>Architecture</span><strong id="systemArchitecture">—</strong></div>
+          <div><span>Sistema operativo</span><strong id="systemOS">—</strong></div>
+          <div><span>Versão</span><strong id="systemRelease">—</strong></div>
+          <div><span>Arquitetura</span><strong id="systemArchitecture">—</strong></div>
           <div><span>Python</span><strong id="systemPython">—</strong></div>
-          <div><span>Report generated</span><strong id="systemGenerated">—</strong></div>
+          <div><span>Relatório gerado</span><strong id="systemGenerated">—</strong></div>
         </div>
       </section>
     </div>
 
     <footer class="page-footer">
-      <span>SSI · System Security Inspector</span>
-      <span>Local dashboard · read-only inspection · no external services</span>
+      <span>SSI / System Security Inspector</span>
+      <span>Inspeção local · apenas leitura</span>
     </footer>
   </main>
 </body>
